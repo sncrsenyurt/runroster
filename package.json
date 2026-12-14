@@ -1,0 +1,19 @@
+{
+  "name": "runroster",
+  "version": "0.1.1",
+  "description": "Verify that the Playwright tests you planned actually ran",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "engines": {
+    "node": ">=22"
+  },
+  "bin": {
+    "runroster": "./bin/runroster.mjs"
+  },
+  "scripts": {
+    "test": "node --test",
+    "demo": "node bin/runroster.mjs examples/plan.json examples/complete.json",
+    "demo:ci": "node examples/ci/demo.mjs"
+  }
+}

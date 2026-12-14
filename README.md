@@ -1,2 +1,73 @@
-# runroster
-Catch Playwright tests that silently did not run in CI.
+# RunRoster
+
+**Did CI run every Playwright test it was supposed to run?**
+
+A green Playwright exit code can mean that a narrow filter or only one browser project passed. RunRoster compares the planned roster with the actual Playwright JSON report and fails if a required test was missing, skipped, interrupted, flaky, or failed unexpectedly. Unexpectedly included tests also fail this strict gate.
+
+No dependencies, API key, uploads, or telemetry. Node.js 22+.
+
+## Try it
+
+    npm run demo
+    node bin/runroster.mjs examples/plan.json examples/partial.json
+
+The second command intentionally exits 1:
+
+    FAIL: 1/3 planned tests clean; 2 reported
+    skipped [chromium] settings.spec.ts › notifications persist
+    missing [chromium] settings.spec.ts › session requires sign-in
+
+## Use with your tests
+
+From your Playwright project, assuming RunRoster is unpacked into a sibling directory. Use the same commit, config, and intended project selection. Make the plan from the full suite you intend to run, independently of any temporary execution filter.
+
+**PowerShell**
+
+    New-Item -ItemType Directory -Force .roster | Out-Null
+    $env:PLAYWRIGHT_JSON_OUTPUT_FILE = ".roster/plan.json"
+    npx playwright test --list --reporter=json
+    if ($LASTEXITCODE -ne 0) { throw "Playwright discovery failed" }
+    $env:PLAYWRIGHT_JSON_OUTPUT_FILE = ".roster/run.json"
+    npx playwright test --reporter=json
+    $playwrightStatus = $LASTEXITCODE
+    Remove-Item Env:PLAYWRIGHT_JSON_OUTPUT_FILE
+    node ../runroster/bin/runroster.mjs .roster/plan.json .roster/run.json
+    if ($LASTEXITCODE -ne 0 -or $playwrightStatus -ne 0) { exit 1 }
+
+**Bash**
+
+    mkdir -p .roster
+    PLAYWRIGHT_JSON_OUTPUT_FILE=.roster/plan.json npx playwright test --list --reporter=json || exit $?
+    run_status=0
+    PLAYWRIGHT_JSON_OUTPUT_FILE=.roster/run.json npx playwright test --reporter=json || run_status=$?
+    node ../runroster/bin/runroster.mjs .roster/plan.json .roster/run.json || exit $?
+    exit "$run_status"
+
+Run each pair in a fresh job or delete stale reports before generating new ones. Do not replace Playwright's own exit code with this check. Keep raw reports private: they may contain error text and attachments. The audit prints test identity and outcome, not raw messages or traces. Use `--json` before the file arguments for machine-readable output.
+
+| Exit | Meaning |
+| --- | --- |
+| 0 | Every planned test was reported with an expected, non-skipped outcome. |
+| 1 | A mismatch, bad outcome, or runner error was found. |
+| 2 | A report was missing, invalid, ambiguous, or contained no planned tests. |
+
+The identity is browser/project name plus file, enclosing suites, and test title. Never generate the roster with only-failures reporting. For sharding, audit a merged full-run report or use a separate planned roster for each shard. The first release intentionally rejects duplicate identities (including repeated tests under `repeatEach`). It flags intentional skips too; select the intended roster explicitly instead of silently allowing them. Discovery and execution must observe equivalent configuration and environment. This is a completeness check, not proof that assertions were well-designed.
+
+## GitHub Actions
+
+Open [the example workflow](examples/ci/playwright-roster.yml). Copy it into your npm-based Playwright project's `.github/workflows/` folder and place the released RunRoster `bin/` and `src/` directories in `tools/runroster/`. Adjust the Playwright install and test commands to match your CI environment. Generate the plan before sharding or filtering when you expect full-suite coverage.
+
+To try the same real-report demo that RunRoster's own workflow uses, without installing browsers:
+
+    npm ci --prefix examples/ci --ignore-scripts
+    npm run demo:ci
+
+The demo verifies both a complete run and a filtered run that Playwright passes but RunRoster rejects. It does not upload raw reports or require secrets.
+
+## Development
+
+    npm test
+
+Bug reports should include the Playwright version, both commands, and a small synthetic reproducer. Please omit real test credentials, customer data, error logs, and traces.
+
+MIT licensed. This is an independent project and is not affiliated with Microsoft or Playwright.

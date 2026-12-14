@@ -1,0 +1,23 @@
+name: RunRoster CI
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - run: npm test
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+        working-directory: examples/ci
+      - run: node examples/ci/demo.mjs

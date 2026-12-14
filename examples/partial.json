@@ -1,0 +1,40 @@
+{
+  "errors": [],
+  "suites": [
+    {
+      "title": "settings.spec.ts",
+      "specs": [
+        {
+          "file": "settings.spec.ts",
+          "title": "profile saves changes",
+          "tests": [
+            {
+              "projectName": "chromium",
+              "status": "expected",
+              "results": [
+                {
+                  "status": "passed"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "file": "settings.spec.ts",
+          "title": "notifications persist",
+          "tests": [
+            {
+              "projectName": "chromium",
+              "status": "skipped",
+              "results": [
+                {
+                  "status": "skipped"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

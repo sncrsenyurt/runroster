@@ -1,0 +1,33 @@
+# Copy into .github/workflows/ in your own npm-based Playwright project.
+# Put the released RunRoster source (bin/ and src/) in tools/runroster/.
+name: Playwright roster gate
+on:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  playwright:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - run: npm ci
+      - run: npx playwright install --with-deps
+      - name: Run tests and enforce the planned roster
+        shell: bash
+        run: |
+          set -euo pipefail
+          roster_dir=$(mktemp -d)
+          trap 'rm -rf "$roster_dir"' EXIT
+          PLAYWRIGHT_JSON_OUTPUT_FILE="$roster_dir/plan.json" npx playwright test --list --reporter=json
+          run_status=0
+          PLAYWRIGHT_JSON_OUTPUT_FILE="$roster_dir/run.json" npx playwright test --reporter=json || run_status=$?
+          node tools/runroster/bin/runroster.mjs "$roster_dir/plan.json" "$roster_dir/run.json"
+          exit "$run_status"
