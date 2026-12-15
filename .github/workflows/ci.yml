@@ -25,3 +25,4 @@ jobs:
       - run: npm ci --ignore-scripts --no-audit --no-fund
         working-directory: examples/ci
       - run: node examples/ci/demo.mjs
+      - run: node examples/ci/demo-shards.mjs

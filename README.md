@@ -64,6 +64,14 @@ To try the same real-report demo that RunRoster's own workflow uses, without ins
 
 The demo verifies both a complete run and a filtered run that Playwright passes but RunRoster rejects. It does not upload raw reports or require secrets.
 
+### Playwright shards
+
+Try the browser-free two-shard example after installing the demo dependencies:
+
+    node examples/ci/demo-shards.mjs
+
+It records an unsharded test plan, runs two passing shards, merges both blob reports, and verifies all four tests with RunRoster. It also merges just one shard to show that valid Playwright JSON can still be incomplete: RunRoster fails and names the two missing tests. In CI, keep the shard exit-code and expected-artifact checks too; roster comparison does not replace them. This example uses the same configuration, Playwright version, and OS for both shards and has no shared setup project.
+
 ## Development
 
     npm test
