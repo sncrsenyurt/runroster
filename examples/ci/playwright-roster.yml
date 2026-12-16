@@ -1,5 +1,5 @@
 # Copy into .github/workflows/ in your own npm-based Playwright project.
-# Put the released RunRoster source (bin/ and src/) in tools/runroster/.
+# The workflow checks out RunRoster at a fixed commit; no manual copy is needed.
 name: Playwright roster gate
 on:
   pull_request:
@@ -13,6 +13,16 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with:
+          persist-credentials: false
+      - name: Check out RunRoster
+        uses: actions/checkout@v6
+        with:
+          repository: sncrsenyurt/runroster
+          ref: '5808448942381bccfa64eb3ecc3681f923c1c0ed'
+          path: tools/runroster
+          sparse-checkout: |
+            bin
+            src
           persist-credentials: false
       - uses: actions/setup-node@v6
         with:
