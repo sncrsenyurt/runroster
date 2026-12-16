@@ -55,7 +55,9 @@ The identity is browser/project name plus file, enclosing suites, and test title
 
 ## GitHub Actions
 
-Open [the example workflow](examples/ci/playwright-roster.yml). Copy it into your npm-based Playwright project's `.github/workflows/` folder and place the released RunRoster `bin/` and `src/` directories in `tools/runroster/`. Adjust the Playwright install and test commands to match your CI environment. Generate the plan before sharding or filtering when you expect full-suite coverage.
+Copy [the example workflow](examples/ci/playwright-roster.yml) into your npm-based Playwright project's `.github/workflows/` folder and commit it. It checks out RunRoster at a fixed commit into `tools/runroster/`; you do not need to copy source files or install a separate package. Keep that directory free for the checkout. To upgrade RunRoster, update the checkout's `ref` to a newer commit you've reviewed.
+
+Adjust the Playwright install and test commands to match your CI environment. Generate the plan before sharding or filtering when you expect full-suite coverage.
 
 To try the same real-report demo that RunRoster's own workflow uses, without installing browsers:
 
