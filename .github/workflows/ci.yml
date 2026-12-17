@@ -26,3 +26,64 @@ jobs:
         working-directory: examples/ci
       - run: node examples/ci/demo.mjs
       - run: node examples/ci/demo-shards.mjs
+  consumer:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Read the example workflow
+        id: example
+        run: |
+          python3 - <<'PYTHON'
+          import os
+          import re
+          from pathlib import Path
+
+          template = Path("examples/ci/playwright-roster.yml").read_text()
+          # Deliberately match the supported template shape, not arbitrary YAML.
+          checkout = re.search(
+              r"(?m)^      - name: Check out RunRoster$\n"
+              r"        uses: actions/checkout@v6\n"
+              r"        with:\n"
+              r"          repository: sncrsenyurt/runroster\n"
+              r"          ref: '([a-f0-9]{40})'\n"
+              r"          path: tools/runroster\n"
+              r"          sparse-checkout: \|\n"
+              r"            bin\n"
+              r"            src\n"
+              r"          persist-credentials: false$",
+              template,
+          )
+          gate = re.search(
+              r"(?m)^      - name: Run tests and enforce the planned roster\n"
+              r"        shell: bash\n"
+              r"        run: \|\n"
+              r"((?:          [^\n]*\n)+)",
+              template,
+          )
+          if not checkout or not gate:
+              raise SystemExit("Example checkout or Bash gate changed; update the smoke test.")
+          script = "".join(line[10:] for line in gate[1].splitlines(keepends=True))
+          (Path(os.environ["RUNNER_TEMP"]) / "runroster-gate.sh").write_text(script)
+          with open(os.environ["GITHUB_OUTPUT"], "a") as output:
+              print(f"ref={checkout[1]}", file=output)
+          PYTHON
+      - uses: actions/checkout@v6
+        with:
+          repository: sncrsenyurt/runroster
+          ref: ${{ steps.example.outputs.ref }}
+          path: examples/ci/tools/runroster
+          sparse-checkout: |
+            bin
+            src
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - run: npm ci
+        working-directory: examples/ci
+      - run: bash smoke-consumer.sh "$RUNNER_TEMP/runroster-gate.sh"
+        working-directory: examples/ci
