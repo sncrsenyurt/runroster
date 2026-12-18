@@ -64,7 +64,7 @@ To try the same real-report demo that RunRoster's own workflow uses, without ins
     npm ci --prefix examples/ci --ignore-scripts
     npm run demo:ci
 
-The demo verifies both a complete run and a filtered run that Playwright passes but RunRoster rejects. It does not upload raw reports or require secrets.
+The demo verifies both a complete run and a filtered run that Playwright passes but RunRoster rejects. CI runs this demo and the shard demo on Playwright 1.58.2 and 1.65.0. It does not upload raw reports or require secrets.
 
 ### Playwright shards
 
