@@ -6,20 +6,29 @@ A green Playwright exit code can mean that a narrow filter or only one browser p
 
 No dependencies, API key, uploads, or telemetry. Node.js 22+.
 
-## Try it
+## Try it in two minutes
 
-    npm run demo
+From a directory where you want to keep the checkout, run the following with Git and Node.js 22 or later. There is no `npm install` step.
+
+    git clone https://github.com/sncrsenyurt/runroster.git
+    cd runroster
+    node bin/runroster.mjs examples/plan.json examples/complete.json
+
+This sample exits 0 and reports `PASS: 3/3 planned tests clean; 3 reported`. Now try the incomplete report:
+
     node bin/runroster.mjs examples/plan.json examples/partial.json
 
-The second command intentionally exits 1:
+This is an intentional exit 1:
 
     FAIL: 1/3 planned tests clean; 2 reported
     skipped [chromium] settings.spec.ts › notifications persist
     missing [chromium] settings.spec.ts › session requires sign-in
 
+For a CI-only setup, [skip to the GitHub Actions workflow](#github-actions). It fetches RunRoster for you.
+
 ## Use with your tests
 
-From your Playwright project, assuming RunRoster is unpacked into a sibling directory. Use the same commit, config, and intended project selection. Make the plan from the full suite you intend to run, independently of any temporary execution filter.
+Run the following from your Playwright project. The commands assume you cloned RunRoster next to it (for example, `work/my-app` and `work/runroster`). Use the same commit, config, and intended project selection. Make the plan from the full suite you intend to run, independently of any temporary execution filter.
 
 **PowerShell**
 
