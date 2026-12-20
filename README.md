@@ -83,6 +83,12 @@ Try the browser-free two-shard example after installing the demo dependencies:
 
 It records an unsharded test plan, runs two passing shards, merges both blob reports, and verifies all four tests with RunRoster. It also merges just one shard to show that valid Playwright JSON can still be incomplete: RunRoster fails and names the two missing tests. In CI, keep the shard exit-code and expected-artifact checks too; roster comparison does not replace them. This example uses the same configuration, Playwright version, and OS for both shards and has no shared setup project.
 
+#### Shards with a shared setup project
+
+When Playwright runs a setup dependency in multiple shards, merging their blob reports can repeat the setup test's identity. RunRoster rejects that merged report as ambiguous (exit 2), even if every shard passed. This was reproduced with Playwright 1.65.0.
+
+Audit each shard separately instead. For shard `1/2`, create its plan with `npx playwright test --list --shard=1/2 --reporter=json` and a fresh `PLAYWRIGHT_JSON_OUTPUT_FILE`. Run the same shard with the same config and selection. Use its own JSON report, or convert only its blob to JSON with `npx playwright merge-reports --reporter=json`, then compare those two files with RunRoster. Repeat for every shard. Require an audit result from **every expected shard** and keep Playwright's own failure status; a passing audit for one shard does not prove the others ran.
+
 ## Development
 
     npm test
