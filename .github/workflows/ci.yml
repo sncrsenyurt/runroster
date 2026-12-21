@@ -26,6 +26,7 @@ jobs:
         working-directory: examples/ci
       - run: node examples/ci/demo.mjs
       - run: node examples/ci/demo-shards.mjs
+      - run: node examples/ci/demo-shard-plans.mjs
       - name: Verify Playwright 1.65.0 compatibility
         if: matrix.os == 'ubuntu-latest'
         working-directory: examples/ci
@@ -34,6 +35,7 @@ jobs:
           node -e 'if (require("@playwright/test/package.json").version !== "1.65.0") process.exit(1)'
           node demo.mjs
           node demo-shards.mjs
+          node demo-shard-plans.mjs
   consumer:
     runs-on: ubuntu-latest
     timeout-minutes: 10
