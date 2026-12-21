@@ -89,6 +89,8 @@ When Playwright runs a setup dependency in multiple shards, merging their blob r
 
 Audit each shard separately instead. For shard `1/2`, create its plan with `npx playwright test --list --shard=1/2 --reporter=json` and a fresh `PLAYWRIGHT_JSON_OUTPUT_FILE`. Run the same shard with the same config and selection. Use its own JSON report, or convert only its blob to JSON with `npx playwright merge-reports --reporter=json`, then compare those two files with RunRoster. Repeat for every shard. Require an audit result from **every expected shard** and keep Playwright's own failure status; a passing audit for one shard does not prove the others ran.
 
+Generate the plans independently from the intended shard list before workers run. If a worker both plans and runs the wrong shard, its own audit can pass. Run `node examples/ci/demo-shard-plans.mjs` after installing the demo dependencies to see how independent plans catch a successful shard 1 report mislabeled as shard 2. The demo also rejects missing or duplicate shard labels.
+
 ## Development
 
     npm test
