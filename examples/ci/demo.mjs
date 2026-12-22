@@ -39,6 +39,10 @@ try {
   assert.equal(partial.counts.missing, 2);
   assert.deepEqual(partial.issues.map(({ kind, project }) => [kind, project]), [['missing', 'mobile'], ['missing', 'mobile']]);
   console.log('Filtered run: Playwright passed; RunRoster rejected it (2 missing mobile tests).');
+  const reused = run([cli, paths.partial, paths.partial]);
+  assert.equal(reused.status, 2, reused.stdout + reused.stderr);
+  assert.match(reused.stderr, /plan contains execution attempts/);
+  console.log('An executed filtered report cannot be accidentally reused as its own plan.');
 } finally {
   rmSync(temp, { recursive: true, force: true });
 }

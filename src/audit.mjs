@@ -41,6 +41,11 @@ export function audit(plan, run) {
   const actual = readReport(run, 'run');
   if (expected.errors) throw new Error('plan contains runner errors; regenerate it');
   if (!expected.tests.size) throw new Error('plan contains zero tests; refusing to pass an empty roster');
+  for (const test of expected.tests.values()) {
+    if (test.attempts.length) {
+      throw new Error('plan contains execution attempts; regenerate it using playwright test --list --reporter=json');
+    }
+  }
   const issues = [];
   const counts = { passed: 0, skipped: 0, incomplete: 0, failing: 0, flaky: 0, missing: 0, unplanned: 0 };
   function issue(kind, { project, file, titlePath }) {

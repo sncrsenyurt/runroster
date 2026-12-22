@@ -67,6 +67,17 @@ test('rejects empty plan, malformed report and duplicate identity', () => {
   run.suites[0].specs.push(run.suites[0].specs[0]);
   assert.throws(() => check(run), /duplicate test identity/);
 });
+test('rejects an executed report reused as the plan', () => {
+  const filtered = demo('partial');
+  filtered.suites[0].specs.pop(); // keep only the passed test
+  assert.throws(() => audit(filtered, filtered), /plan contains execution attempts/);
+  const plan = demo('plan');
+  entry(plan).results = [{ status: 'passed' }];
+  assert.throws(() => audit(plan, sample()), /plan contains execution attempts/);
+  const result = cli('examples/complete.json', 'examples/complete.json');
+  assert.equal(result.status, 2);
+  assert.match(result.stderr, /plan contains execution attempts/);
+});
 test('CLI exit 0 complete, 1 incomplete, 2 invalid', () => {
   const plan = 'examples/plan.json';
   assert.equal(cli(plan, 'examples/complete.json').status, 0);
