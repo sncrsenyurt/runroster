@@ -28,7 +28,7 @@ For a CI-only setup, [skip to the GitHub Actions workflow](#github-actions). It 
 
 ## Use with your tests
 
-Run the following from your Playwright project. The commands assume you cloned RunRoster next to it (for example, `work/my-app` and `work/runroster`). Use the same commit, config, and intended project selection. Make the plan from the full suite you intend to run, independently of any temporary execution filter.
+Run the following from your Playwright project. The commands assume you cloned RunRoster next to it (for example, `work/my-app` and `work/runroster`). Use the same commit, config, and intended project selection. Make the plan from the full suite you intend to run, independently of any temporary execution filter. RunRoster rejects plans containing execution attempts, including when an actual report is accidentally supplied for both arguments. Use a fresh discovery report from `--list`.
 
 **PowerShell**
 
