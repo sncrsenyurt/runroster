@@ -25,6 +25,7 @@ jobs:
       - run: npm ci --ignore-scripts --no-audit --no-fund
         working-directory: examples/ci
       - run: node examples/ci/demo.mjs
+      - run: node examples/ci/demo-outcomes.mjs
       - run: node examples/ci/demo-shards.mjs
       - run: node examples/ci/demo-shard-plans.mjs
       - name: Verify Playwright 1.65.0 compatibility
@@ -34,6 +35,7 @@ jobs:
           npm install --no-save --ignore-scripts --no-audit --no-fund @playwright/test@1.65.0
           node -e 'if (require("@playwright/test/package.json").version !== "1.65.0") process.exit(1)'
           node demo.mjs
+          node demo-outcomes.mjs
           node demo-shards.mjs
           node demo-shard-plans.mjs
   consumer:

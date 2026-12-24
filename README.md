@@ -75,6 +75,8 @@ To try the same real-report demo that RunRoster's own workflow uses, without ins
 
 The demo verifies both a complete run and a filtered run that Playwright passes but RunRoster rejects. CI runs this demo and the shard demo on Playwright 1.58.2 and 1.65.0. It does not upload raw reports or require secrets.
 
+To see how retries and intentional failures are treated, run `node examples/ci/demo-outcomes.mjs` after installing the demo dependencies. RunRoster accepts a test that ran and failed *as expected* (Playwright's `test.fail()`), but rejects an unexpected pass, a flaky retry, and a skipped planned test. Playwright itself can exit 0 with a flaky or skipped test.
+
 ### Playwright shards
 
 Try the browser-free two-shard example after installing the demo dependencies:
