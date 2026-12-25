@@ -1,0 +1,39 @@
+name: Bug or integration feedback
+description: Tell us what happened when trying RunRoster, including setup friction.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for trying RunRoster. This issue will be public. Please use synthetic test names and remove credentials, customer data, internal paths, raw reports, traces, and attachments from anything you share.
+  - type: dropdown
+    id: kind
+    attributes:
+      label: What happened?
+      options:
+        - Incorrect audit result
+        - Setup or CI integration problem
+        - Documentation or other feedback
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Versions and environment
+      description: RunRoster commit (or the example's checkout ref), Playwright version, Node.js version, and OS.
+      placeholder: "RunRoster commit, Playwright version, Node.js version, Ubuntu or Windows"
+    validations:
+      required: false
+  - type: textarea
+    id: observed
+    attributes:
+      label: What did you try, and what happened?
+      description: Include the expected and actual result. If you know them, include the plan and run commands, Playwright and RunRoster exit codes, and the relevant sanitized audit message.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Minimal synthetic reproduction (optional)
+      description: A tiny example showing the affected test identities is enough. Mention if projects, filtering, retries, repeatEach, shard coordinates or shared setup are involved.
+    validations:
+      required: false

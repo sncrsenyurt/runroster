@@ -97,6 +97,6 @@ Generate the plans independently from the intended shard list before workers run
 
     npm test
 
-Bug reports should include the Playwright version, both commands, and a small synthetic reproducer. Please omit real test credentials, customer data, error logs, and traces.
+Tried RunRoster in your CI? [Report a bug or integration issue](https://github.com/sncrsenyurt/runroster/issues/new?template=report.yml), including anything that made the first setup difficult. If possible, share the exact RunRoster commit, Playwright version, commands and a tiny synthetic reproducer. Never post real test credentials, customer data, raw error logs or traces.
 
 MIT licensed. This is an independent project and is not affiliated with Microsoft or Playwright.
