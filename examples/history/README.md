@@ -1,15 +1,15 @@
-# Optional PostgreSQL history
+# PostgreSQL QA Analytics dashboard
 
 A one-off gate tells you what CI missed today. History helps QA teams notice
 the same skipped, missing, flaky, or failing tests across multiple runs.
-This companion stores **audit results, not Playwright reports**, in a
+The dashboard stores **audit results, not Playwright reports**, in a
 PostgreSQL database you control. It does not change the core offline CLI.
 
 ## Get started
 
-1. Use a dedicated PostgreSQL database. [Neon](https://neon.com/) is a hosted
-   PostgreSQL option that avoids operating your own server; create a project
-   and copy its Node.js connection string from **Connect**. For a remote
+1. The dashboard requires PostgreSQL. For a hosted database, I recommend
+   [Neon](https://neon.com/); create a dedicated project and copy its Node.js
+   connection string from **Connect**. For a remote
    database use `sslmode=verify-full` (see
    [Neon's secure connection guide](https://neon.com/docs/connect/connect-securely)).
    Node-postgres negotiates SCRAM channel binding when offered if the URL
@@ -20,7 +20,7 @@ PostgreSQL database you control. It does not change the core offline CLI.
    `RUNROSTER_DATABASE_URL`. Never commit it, put it in a CLI argument,
    or paste it into issue reports. Use a direct connection for schema setup,
    and a minimally privileged role for recording and reading history.
-3. From the root of the RunRoster checkout, install the optional dependency
+3. From the root of the RunRoster checkout, install the dashboard dependency
    and initialize the table once:
 
    ```sh
@@ -36,9 +36,12 @@ PostgreSQL database you control. It does not change the core offline CLI.
    node examples/history/history.mjs record demo run-2 examples/plan.json examples/partial.json
    node examples/history/history.mjs record demo run-3 examples/plan.json examples/partial.json
    node examples/history/history.mjs summary demo
+   node examples/history/dashboard.mjs demo
    ```
 
-   The summary reports 3 runs, 1 clean run and two recurring test identities
+   Open http://127.0.0.1:8787/ to inspect test-level pass/issue counts,
+   file-level issues, daily and weekly trends, and recent runs.
+   Stop the local server with Ctrl+C. The summary reports 3 runs, 1 clean run and two recurring test identities
    (one missing, one skipped, each twice). Use a new stream name if you want
    to repeat the demonstration without mixing it with other runs.
 
@@ -47,7 +50,9 @@ PostgreSQL database you control. It does not change the core offline CLI.
 Generate independent plan and execution JSON as described in the main README.
 Give each logical workflow/configuration its own stream (for instance
 `my-app:full-suite`), and use a distinct ID for each CI run and attempt.
-Install the companion in the checked-out RunRoster directory. Initialize the
+Install the companion in the checked-out RunRoster directory. Set
+`RUNROSTER_COMMIT_SHA` to the actual tested commit (in GitHub Actions,
+`GITHUB_SHA` when that is the checkout SHA) to associate results with commits. Initialize the
 schema separately; the CI role only needs SELECT, INSERT and UPDATE on
 `runroster_history_v1`. As a trusted-job step, set
 `RUNROSTER_DATABASE_URL` using your CI secret manager, and run:
@@ -74,16 +79,17 @@ An invalid discovery/run pair is never stored. Recording the same stream
 and ID again replaces the audit data instead of counting it twice, retaining
 the first recording timestamp. Summary covers at most the latest 100 records,
 with up to 50 recurring issue identities (same kind, project, file, title path).
-It is not a test failure-rate calculation: test selection can change over time.
+Analytics reports rates per planned test observation rather than assuming each test was selected in every run. A clean-run audit and a clean-test observation are different metrics. Historic aggregate-only records lack test-level denominators; the dashboard excludes them from test rates. First/last issue commits are associations in this window, not root-cause attribution. Re-run `init` to migrate an existing schema without deleting historic records.
 
 ## Data and security
 
 The schema contains the stream, run ID, recording time, audit status, counts,
-runner-error count, and issue identities. Test names and paths can themselves
+runner-error count, per-test outcome identities, and an optional tested commit hash. Test names and paths can themselves
 be sensitive: review them before enabling any remote destination. Raw error
-messages, traces, attachments, and report JSON are not stored. No history
-operation runs unless you explicitly invoke this companion with your database
-URL. Remote connections require verified TLS; use a dedicated role/database
+messages, traces, attachments, and report JSON are not stored. No history operation runs unless you explicitly invoke the companion with
+your database URL. The dashboard binds only to 127.0.0.1 and displays one
+configured stream. It has no authentication and must not be exposed to the
+internet; use a read-only role for viewing. Remote connections require verified TLS; use a dedicated role/database
 and restrict the CI secret to trusted branches. Do not expose secrets to
 fork pull requests or run untrusted code with database credentials.
 

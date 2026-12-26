@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { readFileSync } from 'node:fs';
-import pg from 'pg';
-import { audit } from '../../src/audit.mjs';
+import { connection, label } from './database.mjs';
+import { auditWithTests } from '../../src/audit.mjs';
 import { loadReport } from '../../src/load-report.mjs';
 
 const usage = [
@@ -10,47 +10,6 @@ const usage = [
   '       node examples/history/history.mjs summary <stream>',
   'Set RUNROSTER_DATABASE_URL in the environment; never pass credentials as arguments.'
 ].join('\n');
-
-function label(value) {
-  return typeof value === 'string' && value.length > 0 && value.length <= 256 &&
-    !/[\p{Cc}\p{Cf}\u2028\u2029]/u.test(value) && !value.startsWith('-');
-}
-
-function connection() {
-  const raw = process.env.RUNROSTER_DATABASE_URL;
-  if (!raw) throw new Error('RUNROSTER_DATABASE_URL is required');
-  let url;
-  try { url = new URL(raw); } catch { throw new Error('Invalid database URL'); }
-  if (!['postgres:', 'postgresql:'].includes(url.protocol) || !url.hostname || !url.pathname.slice(1)) {
-    throw new Error('Expected a PostgreSQL connection URL');
-  }
-  // Local disposable PostgreSQL is supported without TLS. Remote hosts must
-  // use verified TLS; do not permit query options that override SSL settings.
-  const local = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
-  const modes = url.searchParams.getAll('sslmode');
-  const allowed = new Set(['sslmode', 'channel_binding']);
-  if ([...url.searchParams.keys()].some(key => !allowed.has(key)) ||
-      modes.length > 1 || url.searchParams.getAll('channel_binding').length > 1 ||
-      (!local && modes[0] !== 'verify-full') ||
-      (local && modes.length && !['disable', 'verify-full'].includes(modes[0])) ||
-      (url.searchParams.has('channel_binding') && url.searchParams.get('channel_binding') !== 'require')) {
-    throw new Error('Use sslmode=verify-full for remote PostgreSQL (optional channel_binding=require)');
-  }
-  try {
-    const client = new pg.Client({
-      connectionString: raw,
-      enableChannelBinding: url.searchParams.get('channel_binding') === 'require',
-      connectionTimeoutMillis: 10000,
-      query_timeout: 15000,
-      statement_timeout: 12000
-    });
-    // Keep asynchronous connection failures from printing driver diagnostics.
-    client.on('error', () => {});
-    return client;
-  } catch {
-    throw new Error('Invalid database connection settings');
-  }
-}
 
 const [command, stream, runId, planFile, runFile, ...extra] = process.argv.slice(2);
 let client;
@@ -64,7 +23,9 @@ try {
     const summary = command === 'summary' && label(stream) && runId === undefined;
     if (!init && !record && !summary) throw new Error(usage);
     // Validate before connecting; invalid/ambiguous reports are never stored.
-    const result = record ? audit(loadReport(planFile, 'plan'), loadReport(runFile, 'run')) : null;
+    const result = record ? auditWithTests(loadReport(planFile, 'plan'), loadReport(runFile, 'run')) : null;
+    const commit = record ? process.env.RUNROSTER_COMMIT_SHA || null : null;
+    if (commit && !/^[a-f0-9]{7,64}$/i.test(commit)) throw new Error('RUNROSTER_COMMIT_SHA must be a Git commit hash');
     client = connection();
     try {
       await client.connect();
@@ -74,15 +35,17 @@ try {
       } else if (record) {
         await client.query(`
           INSERT INTO runroster_history_v1
-            (stream, run_id, audit_ok, planned, reported, runner_errors, counts, issues)
-          VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, $8::jsonb)
+            (stream, run_id, audit_ok, planned, reported, runner_errors, counts, issues, test_outcomes, commit_sha)
+          VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, $8::jsonb, $9::jsonb, $10)
           ON CONFLICT (stream, run_id) DO UPDATE
             SET audit_ok = EXCLUDED.audit_ok, planned = EXCLUDED.planned,
                 reported = EXCLUDED.reported, runner_errors = EXCLUDED.runner_errors,
-                counts = EXCLUDED.counts, issues = EXCLUDED.issues
+                counts = EXCLUDED.counts, issues = EXCLUDED.issues,
+                test_outcomes = EXCLUDED.test_outcomes, commit_sha = EXCLUDED.commit_sha
         `, [stream, runId, result.ok, result.planned, result.reported,
-          result.runnerErrors, JSON.stringify(result.counts), JSON.stringify(result.issues)]);
-        console.log(JSON.stringify({ stream, runId, ...result }));
+          result.runnerErrors, JSON.stringify(result.counts), JSON.stringify(result.issues), JSON.stringify(result.tests), commit]);
+        const { tests, ...auditResult } = result;
+        console.log(JSON.stringify({ stream, runId, ...auditResult }));
         process.exitCode = result.ok ? 0 : 1;
       } else {
         const { rows } = await client.query(`

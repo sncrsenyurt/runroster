@@ -36,7 +36,7 @@ function readReport(report, label, depth = 0) {
   return { tests, errors: report.errors.length };
 }
 
-export function audit(plan, run) {
+function evaluate(plan, run, includeTests) {
   const expected = readReport(plan, 'plan');
   const actual = readReport(run, 'run');
   if (expected.errors) throw new Error('plan contains runner errors; regenerate it');
@@ -47,22 +47,24 @@ export function audit(plan, run) {
     }
   }
   const issues = [];
+  const tests = [];
   const counts = { passed: 0, skipped: 0, incomplete: 0, failing: 0, flaky: 0, missing: 0, unplanned: 0 };
-  function issue(kind, { project, file, titlePath }) {
+  function classify(kind, { project, file, titlePath }) {
     counts[kind]++;
-    issues.push({ kind, project, file, titlePath });
+    if (kind !== 'passed') issues.push({ kind, project, file, titlePath });
+    if (includeTests) tests.push({ kind, project, file, titlePath });
   }
   for (const [id, planned] of expected.tests) {
     const test = actual.tests.get(id);
-    if (!test) issue('missing', planned);
-    else if (test.outcome === 'skipped' || (test.attempts.length && test.attempts.every(s => s === 'skipped'))) issue('skipped', test);
-    else if (!test.attempts.length || ['interrupted', 'skipped'].includes(test.attempts.at(-1))) issue('incomplete', test);
-    else if (test.outcome === 'unexpected') issue('failing', test);
-    else if (test.outcome === 'flaky') issue('flaky', test);
-    else counts.passed++;
+    if (!test) classify('missing', planned);
+    else if (test.outcome === 'skipped' || (test.attempts.length && test.attempts.every(s => s === 'skipped'))) classify('skipped', test);
+    else if (!test.attempts.length || ['interrupted', 'skipped'].includes(test.attempts.at(-1))) classify('incomplete', test);
+    else if (test.outcome === 'unexpected') classify('failing', test);
+    else if (test.outcome === 'flaky') classify('flaky', test);
+    else classify('passed', test);
   }
   for (const [id, test] of actual.tests) {
-    if (!expected.tests.has(id)) issue('unplanned', test);
+    if (!expected.tests.has(id)) classify('unplanned', test);
   }
   return {
     ok: !actual.errors && !issues.length,
@@ -70,6 +72,15 @@ export function audit(plan, run) {
     reported: actual.tests.size,
     runnerErrors: actual.errors,
     counts,
-    issues
+    issues,
+    ...(includeTests ? { tests } : {})
   };
+}
+
+export function audit(plan, run) {
+  return evaluate(plan, run, false);
+}
+
+export function auditWithTests(plan, run) {
+  return evaluate(plan, run, true);
 }
