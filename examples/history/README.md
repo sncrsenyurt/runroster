@@ -40,7 +40,10 @@ PostgreSQL database you control. It does not change the core offline CLI.
    ```
 
    Open http://127.0.0.1:8787/ to inspect test-level pass/issue counts,
-   file-level issues, daily and weekly trends, and recent runs.
+   file-level issues, daily and weekly trends, and recent runs. Click a run
+   ID to inspect its commit, audit totals, and individual outcomes (issues
+   first, 100 per page). Older aggregate-only records show recorded issues
+   without inventing passing test identities.
    Stop the local server with Ctrl+C. The summary reports 3 runs, 1 clean run and two recurring test identities
    (one missing, one skipped, each twice). Use a new stream name if you want
    to repeat the demonstration without mixing it with other runs.

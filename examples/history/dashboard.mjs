@@ -1,16 +1,28 @@
 #!/usr/bin/env node
 import { createServer } from 'node:http';
 import { connection, label } from './database.mjs';
-import { analytics } from './analytics.mjs';
+import { analytics, runDetails } from './analytics.mjs';
 
 const e = value => String(value ?? '—').replace(/[&<>"']/g, c =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const rate = (n, d) => d ? (100 * n / d).toFixed(1) + '%' : '—';
-const table = (headers, rows) => '<div class="scroll"><table><thead><tr>' +
+const runUrl = (id, page = 1) => '/run?' + new URLSearchParams({ run: id, page: String(page) });
+const link = (href, text) => '<a href="' + e(href) + '">' + e(text) + '</a>';
+const table = (headers, rows, hrefForCell = () => null) => '<div class="scroll"><table><thead><tr>' +
   headers.map(h => '<th scope="col">' + e(h) + '</th>').join('') +
   '</tr></thead><tbody>' + (rows.length ? rows.map(row =>
-    '<tr>' + row.map(cell => '<td>' + e(cell) + '</td>').join('') + '</tr>').join('') :
+    '<tr>' + row.map((cell, i) => {
+      const href = hrefForCell(row, i);
+      return '<td>' + (href ? link(href, cell) : e(cell)) + '</td>';
+    }).join('') + '</tr>').join('') :
     '<tr><td colspan="' + headers.length + '">No data yet</td></tr>') + '</tbody></table></div>';
+
+function layout(title, body) {
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>${e(title)}</title><style>
+  :root{color-scheme:light;font:15px system-ui,sans-serif;color:#17233b;background:#f5f7fb}body{max-width:1250px;margin:0 auto;padding:24px}header{display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap}h1{font-size:28px;margin:0}h2{margin-top:24px;font-size:19px}p{color:#526077;line-height:1.5}a{color:#164b9b}.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(164px,1fr));gap:12px}.card,.scroll{border:1px solid #d9e1ed;background:#fff;border-radius:10px;padding:14px}.card b{display:block;font-size:25px;margin-top:8px}.scroll{overflow:auto;padding:0}table{border-collapse:collapse;width:100%;min-width:560px}th,td{text-align:left;padding:11px;border-bottom:1px solid #e7ecf3;vertical-align:top}th{background:#eef2f8;font-size:13px}td{overflow-wrap:anywhere}tr:last-child td{border:0}.notice{background:#fff5d7;padding:10px;border-radius:8px}.trend{display:grid;gap:8px}.day{display:grid;grid-template-columns:110px 1fr 100px;gap:12px;align-items:center}.bar{width:100%;height:12px;accent-color:#237b65}small{color:#526077}@media(max-width:500px){body{padding:14px}.day{grid-template-columns:95px 1fr 70px}}
+  </style></head><body>${body}</body></html>`;
+}
 
 function render(d) {
   const cards = [
@@ -18,10 +30,7 @@ function render(d) {
     ['Clean planned observations', rate(d.cleanObservations, d.observations)],
     ['Unexpected failures', d.failingObservations], ['Flaky observations', d.flakyObservations]
   ];
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>RunRoster QA Analytics</title><style>
-  :root{color-scheme:light;font:15px system-ui,sans-serif;color:#17233b;background:#f5f7fb}body{max-width:1250px;margin:0 auto;padding:24px}header{display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap}h1{font-size:28px;margin:0}h2{margin-top:24px;font-size:19px}p{color:#526077;line-height:1.5}a{color:#164b9b}.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(164px,1fr));gap:12px}.card,.scroll{border:1px solid #d9e1ed;background:#fff;border-radius:10px;padding:14px}.card b{display:block;font-size:25px;margin-top:8px}.scroll{overflow:auto;padding:0}table{border-collapse:collapse;width:100%;min-width:560px}th,td{text-align:left;padding:11px;border-bottom:1px solid #e7ecf3;vertical-align:top}th{background:#eef2f8;font-size:13px}td{overflow-wrap:anywhere}tr:last-child td{border:0}.notice{background:#fff5d7;padding:10px;border-radius:8px}.trend{display:grid;gap:8px}.day{display:grid;grid-template-columns:110px 1fr 100px;gap:12px;align-items:center}.bar{width:100%;height:12px;accent-color:#237b65}small{color:#526077}@media(max-width:500px){body{padding:14px}.day{grid-template-columns:95px 1fr 70px}}
-  </style></head><body><header><h1>RunRoster QA Analytics</h1><a href="/">Refresh</a></header>
+  return layout('RunRoster QA Analytics', `<header><h1>RunRoster QA Analytics</h1><a href="/">Refresh</a></header>
   <p>Stream: <strong>${e(d.stream)}</strong> · latest 100 recorded audits</p>
   <div class="cards">${cards.map(([name,value])=>'<div class="card">'+e(name)+'<b>'+e(value)+'</b></div>').join('')}</div>
   ${d.legacyRuns ? '<p class="notice">'+e(d.legacyRuns)+' older runs have aggregate counts only; excluded from test-level rates.</p>' : ''}
@@ -32,8 +41,33 @@ function render(d) {
   <h2>Most problematic tests</h2><p>Top 100 by non-clean observations. First and last issue commits in this window are observed associations, not proof of causation.</p>
   ${table(['Project / file / test','Planned','Clean','Failed','Flaky','Missing','Skipped','Incomplete','First issue commit','Last issue commit'],d.tests.map(t=>[ [t.project||'default',t.file,t.titlePath.join(' › ')].join(' / '),t.planned,rate(t.clean,t.planned),t.failing,t.flaky,t.missing,t.skipped,t.incomplete,t.firstIssueCommit,t.lastIssueCommit]))}
   <h2>Files with issues</h2>${table(['File','Planned','Issues','Failed','Flaky'],d.files.map(f=>[f.file,f.planned,f.issues,f.failing,f.flaky]))}
-  <h2>Recent runs</h2>${table(['Recorded (UTC)','Run','Commit','Audit','Clean / planned','Runner errors'],d.recentRuns.map(r=>[r.recordedAt,r.runId,r.commit,r.ok?'PASS':'FAIL',r.counts.passed+' / '+r.planned,r.runnerErrors]))}
-  </body></html>`;
+  <h2>Recent runs</h2>${table(['Recorded (UTC)','Run','Commit','Audit','Clean / planned','Runner errors'],d.recentRuns.map(r=>[r.recordedAt,r.runId,r.commit,r.ok?'PASS':'FAIL',r.counts.passed+' / '+r.planned,r.runnerErrors]), (row,i)=>i===1 ? runUrl(row[1]) : null)}
+  `);
+}
+
+function renderRun(d) {
+  const pages = Math.max(1, Math.ceil(d.total / 100));
+  return layout('RunRoster — Run details', `<header><h1>Run details</h1><a href="/">Back to dashboard</a></header>
+  <p>Stream: <strong>${e(d.stream)}</strong> · Run: <strong>${e(d.runId)}</strong></p>
+  <p>Commit: ${e(d.commit)} · Recorded: ${e(d.recordedAt)}</p>
+  <div class="cards">${[['Audit',d.ok?'PASS':'FAIL'],['Planned',d.planned],['Reported',d.reported],['Clean',rate(d.counts.passed,d.planned)],['Runner errors',d.runnerErrors]].map(([name,value])=>'<div class="card">'+e(name)+'<b>'+e(value)+'</b></div>').join('')}</div>
+  ${d.legacy ? '<p class="notice">Legacy record: only issue identities were stored. Successful tests are not available.</p>' : ''}
+  <h2>Test outcomes</h2><p>Issues first · ${e(d.total)} recorded identities · Page ${e(d.page)} of ${e(pages)}</p>
+  ${table(['Outcome','Project','File','Test'],d.tests.map(t=>[t.kind,t.project||'default',t.file,t.titlePath.join(' › ')]))}
+  <p>${d.page>1?link(runUrl(d.runId,d.page-1),'Previous')+' · ':''}${d.page<pages?link(runUrl(d.runId,d.page+1),'Next'):''}</p>`);
+}
+
+function route(raw) {
+  if (raw === '/') return { overview: true };
+  if (!raw?.startsWith('/run?') || raw.length > 4096) return null;
+  const url = new URL(raw, 'http://127.0.0.1');
+  const id = url.searchParams.get('run');
+  const page = url.searchParams.get('page') ?? '1';
+  if (!label(id) || url.searchParams.getAll('run').length !== 1 ||
+      url.searchParams.getAll('page').length > 1 ||
+      [...url.searchParams.keys()].some(k => !['run','page'].includes(k)) ||
+      !/^[1-9]\d{0,5}$/.test(page)) return null;
+  return { id, page: Number(page) };
 }
 
 const [stream, portText = '8787', ...extra] = process.argv.slice(2);
@@ -52,23 +86,31 @@ if (!label(stream) || !/^\d{1,5}$/.test(portText) || Number(portText) > 65535 ||
     server = createServer(async (req, res) => {
       const bound = server.address().port;
       const headers = { 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'", 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' };
-      if (req.headers.host !== '127.0.0.1:' + bound || req.method !== 'GET' || req.url !== '/') {
+      const target = route(req.url);
+      if (req.headers.host !== '127.0.0.1:' + bound || req.method !== 'GET' || !target) {
         res.writeHead(404, headers).end('Not found'); return;
       }
       if (active) { res.writeHead(503, headers).end('Refresh in a moment'); return; }
       active = true;
       let client;
+      let status = 200, body, contentType = 'text/html; charset=utf-8';
       try {
         client = connection();
         await client.connect();
-        const data = await analytics(client, stream);
-        res.writeHead(200, { ...headers, 'Content-Type': 'text/html; charset=utf-8' }).end(render(data));
+        const data = target.overview ? await analytics(client, stream) : await runDetails(client, stream, target.id, target.page);
+        if (!data || (!target.overview && target.page > Math.max(1, Math.ceil(data.total / 100)))) {
+          status = 404; body = 'Run or page not found'; contentType = 'text/plain; charset=utf-8';
+        } else {
+          body = target.overview ? render(data) : renderRun(data);
+        }
       } catch {
-        res.writeHead(503, headers).end('Cannot read history. Check your database connection and schema.');
+        status = 503; body = 'Cannot read history. Check your database connection and schema.'; contentType = 'text/plain; charset=utf-8';
       } finally {
         if (client) await client.end().catch(()=>{});
         active = false;
       }
+      // Release the connection/lock before a client can navigate to another page.
+      res.writeHead(status, { ...headers, 'Content-Type': contentType }).end(body);
     });
     server.on('error', () => { console.error('Dashboard could not listen on the requested port'); process.exitCode = 2; });
     server.listen(port, '127.0.0.1', () => console.log('Dashboard: http://127.0.0.1:' + server.address().port + '/'));
