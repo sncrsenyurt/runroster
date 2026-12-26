@@ -67,3 +67,26 @@ export async function analytics(client, stream) {
   `, [stream]);
   return { stream, ...rows[0] };
 }
+
+// Fetch one run from the explicitly configured stream, with bounded pages.
+// Legacy runs have issue identities only; never synthesize successful tests.
+export async function runDetails(client, stream, runId, page = 1) {
+  const { rows } = await client.query(`
+    SELECT run_id AS "runId", recorded_at AS "recordedAt",
+      commit_sha AS commit, audit_ok AS ok, planned, reported,
+      runner_errors AS "runnerErrors", counts, test_outcomes IS NULL AS legacy,
+      jsonb_array_length(COALESCE(test_outcomes, issues)) AS total,
+      COALESCE((
+        SELECT jsonb_agg(entry.value ORDER BY (entry.value->>'kind' = 'passed'), entry.ordinality)
+        FROM (
+          SELECT value, ordinality
+          FROM jsonb_array_elements(COALESCE(test_outcomes, issues))
+            WITH ORDINALITY AS item(value, ordinality)
+          ORDER BY (value->>'kind' = 'passed'), ordinality
+          LIMIT 100 OFFSET $3
+        ) entry
+      ), '[]'::jsonb) AS tests
+    FROM runroster_history_v1 WHERE stream = $1 AND run_id = $2
+  `, [stream, runId, (page - 1) * 100]);
+  return rows[0] ? { stream, ...rows[0], page } : null;
+}

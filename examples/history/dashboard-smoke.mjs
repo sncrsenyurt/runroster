@@ -74,7 +74,48 @@ try {
   assert.doesNotMatch(html,/<script>/);
   assert.match(html,/Weekly trend/);
   assert.equal((await fetch(url+'unknown')).status,404);
-  console.log('Analytics smoke passed: test denominators, missing/flaky/failing, legacy exclusion, commits, daily/weekly, HTML and stream isolation.');
+  assert.match(html,/href="\/run\?run=missing-1&amp;page=1"/);
+  const failed = await fetch(url+'run?run=flaky&page=1');
+  assert.equal(failed.status,200);
+  const failurePage = await failed.text();
+  assert.match(failurePage,/Run details/);
+  assert.match(failurePage,/ddddddd/);
+  assert.match(failurePage,/<td>flaky<\/td>/);
+  assert.match(failurePage,/<td>failing<\/td>/);
+  assert.match(failurePage,/<td>passed<\/td>/);
+  assert.match(await (await fetch(url+'run?run=legacy')).text(),/Legacy record/);
+  assert.equal((await fetch(url+'run?run=flaky&page=2')).status,404);
+  assert.equal((await fetch(url+'run?run=flaky&page=0')).status,404);
+  assert.equal((await fetch(url+'run?run=flaky&run=legacy')).status,404);
+  assert.equal((await fetch(url+'run?run=flaky&stream=other')).status,404);
+  const marker = 'other-private-run';
+  await db.query(`INSERT INTO runroster_history_v1
+    (stream,run_id,audit_ok,planned,reported,runner_errors,counts,issues)
+    VALUES ($1,$2,true,1,1,0,'{"passed":1}','[]')`,[stream+'-other',marker]);
+  assert.equal((await fetch(url+'run?run='+marker)).status,404);
+
+  const large = Array.from({length:205},(_,i)=>({
+    kind:i%2?'missing':'passed',project:'chromium',file:'bulk.spec.ts',
+    titlePath:['case '+i+' <script>']
+  }));
+  const unsafeId = 'large & <script>';
+  await db.query(`INSERT INTO runroster_history_v1
+    (stream,run_id,audit_ok,planned,reported,runner_errors,counts,issues,test_outcomes)
+    VALUES ($1,$2,false,205,103,0,'{"passed":103}','[]',$3)`,
+    [stream,unsafeId,JSON.stringify(large)]);
+  const path = 'run?run='+encodeURIComponent(unsafeId);
+  const first = await (await fetch(url+path)).text();
+  assert.match(first,/Page 1 of 3/);
+  assert.equal((first.match(/<td>missing<\/td>/g)||[]).length,100);
+  assert.doesNotMatch(first,/<script>/);
+  assert.match(first,/&lt;script&gt;/);
+  const second = await (await fetch(url+path+'&page=2')).text();
+  assert.equal((second.match(/<td>missing<\/td>/g)||[]).length,2);
+  assert.equal((second.match(/<td>passed<\/td>/g)||[]).length,98);
+  const last = await (await fetch(url+path+'&page=3')).text();
+  assert.equal((last.match(/<td>passed<\/td>/g)||[]).length,5);
+  assert.equal((await fetch(url+path+'&page=4')).status,404);
+  console.log('Analytics smoke passed: test denominators, missing/flaky/failing, legacy exclusion, commits, daily/weekly, HTML, run detail pagination and stream isolation.');
 } finally {
   if(server && server.exitCode===null){server.kill();await once(server,'exit');}
   if(db) await db.end();
