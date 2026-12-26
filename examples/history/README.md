@@ -1,0 +1,99 @@
+# Optional PostgreSQL history
+
+A one-off gate tells you what CI missed today. History helps QA teams notice
+the same skipped, missing, flaky, or failing tests across multiple runs.
+This companion stores **audit results, not Playwright reports**, in a
+PostgreSQL database you control. It does not change the core offline CLI.
+
+## Get started
+
+1. Use a dedicated PostgreSQL database. [Neon](https://neon.com/) is a hosted
+   PostgreSQL option that avoids operating your own server; create a project
+   and copy its Node.js connection string from **Connect**. For a remote
+   database use `sslmode=verify-full` (see
+   [Neon's secure connection guide](https://neon.com/docs/connect/connect-securely)).
+   Node-postgres negotiates SCRAM channel binding when offered if the URL
+   includes `channel_binding=require`; TLS certificate verification is required
+   regardless. Alternatively, use a local PostgreSQL instance with a
+   disposable database.
+2. Set the connection string in your shell or secret manager as
+   `RUNROSTER_DATABASE_URL`. Never commit it, put it in a CLI argument,
+   or paste it into issue reports. Use a direct connection for schema setup,
+   and a minimally privileged role for recording and reading history.
+3. From the root of the RunRoster checkout, install the optional dependency
+   and initialize the table once:
+
+   ```sh
+   npm ci --prefix examples/history --ignore-scripts
+   node examples/history/history.mjs init
+   ```
+
+4. Record three synthetic CI audits and query the stream:
+
+   ```sh
+   node examples/history/history.mjs record demo run-1 examples/plan.json examples/complete.json
+   # The next two deliberately exit 1. Run them individually.
+   node examples/history/history.mjs record demo run-2 examples/plan.json examples/partial.json
+   node examples/history/history.mjs record demo run-3 examples/plan.json examples/partial.json
+   node examples/history/history.mjs summary demo
+   ```
+
+   The summary reports 3 runs, 1 clean run and two recurring test identities
+   (one missing, one skipped, each twice). Use a new stream name if you want
+   to repeat the demonstration without mixing it with other runs.
+
+## Add it to CI
+
+Generate independent plan and execution JSON as described in the main README.
+Give each logical workflow/configuration its own stream (for instance
+`my-app:full-suite`), and use a distinct ID for each CI run and attempt.
+Install the companion in the checked-out RunRoster directory. Initialize the
+schema separately; the CI role only needs SELECT, INSERT and UPDATE on
+`runroster_history_v1`. As a trusted-job step, set
+`RUNROSTER_DATABASE_URL` using your CI secret manager, and run:
+
+```bash
+# Preserve Playwright's original exit code when generating these reports.
+# Run even when the audit finds issues so failures go into history.
+history_status=0
+node tools/runroster/examples/history/history.mjs record \
+  "${GITHUB_REPOSITORY}:full-suite" "${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" \
+  .roster/plan.json .roster/run.json || history_status=$?
+if [ "$history_status" -eq 2 ]; then
+  echo "History storage or input failed"
+fi
+# The workflow must still enforce the original Playwright AND RunRoster
+# status. Never use a clean history summary to override a failing run.
+exit "$history_status"
+```
+
+Keep the original gate if you don't want a storage outage to fail your
+workflow. A history record returns 0 for a clean audit, 1 for an audit
+mismatch and 2 for invalid reports, invalid arguments, or storage failures.
+An invalid discovery/run pair is never stored. Recording the same stream
+and ID again replaces the audit data instead of counting it twice, retaining
+the first recording timestamp. Summary covers at most the latest 100 records,
+with up to 50 recurring issue identities (same kind, project, file, title path).
+It is not a test failure-rate calculation: test selection can change over time.
+
+## Data and security
+
+The schema contains the stream, run ID, recording time, audit status, counts,
+runner-error count, and issue identities. Test names and paths can themselves
+be sensitive: review them before enabling any remote destination. Raw error
+messages, traces, attachments, and report JSON are not stored. No history
+operation runs unless you explicitly invoke this companion with your database
+URL. Remote connections require verified TLS; use a dedicated role/database
+and restrict the CI secret to trusted branches. Do not expose secrets to
+fork pull requests or run untrusted code with database credentials.
+
+Streams are logical grouping, not an access-control boundary. Anyone with
+table access can read multiple streams; use separate databases/roles for
+separate trust boundaries. Records are retained until your database owner
+deletes them. Apply your own retention policy to the dedicated table.
+
+## Verification
+
+Run `npm run smoke --prefix examples/history` against a disposable
+PostgreSQL database after setting the URL. The repository CI uses a temporary
+PostgreSQL service; it doesn't require a Neon account or production data.
