@@ -4,7 +4,7 @@
 
 A green Playwright exit code can mean that a narrow filter or only one browser project passed. RunRoster compares the planned roster with the actual Playwright JSON report and fails if a required test was missing, skipped, interrupted, flaky, or failed unexpectedly. Unexpectedly included tests also fail this strict gate.
 
-No dependencies, API key, uploads, or telemetry. Node.js 22+.
+The core CLI has no dependencies, API key, uploads, or telemetry. Node.js 22+. An optional PostgreSQL history example is available below.
 
 ## Try it in two minutes
 
@@ -92,6 +92,10 @@ When Playwright runs a setup dependency in multiple shards, merging their blob r
 Audit each shard separately instead. For shard `1/2`, create its plan with `npx playwright test --list --shard=1/2 --reporter=json` and a fresh `PLAYWRIGHT_JSON_OUTPUT_FILE`. Run the same shard with the same config and selection. Use its own JSON report, or convert only its blob to JSON with `npx playwright merge-reports --reporter=json`, then compare those two files with RunRoster. Repeat for every shard. Require an audit result from **every expected shard** and keep Playwright's own failure status; a passing audit for one shard does not prove the others ran.
 
 Generate the plans independently from the intended shard list before workers run. If a worker both plans and runs the wrong shard, its own audit can pass. Run `node examples/ci/demo-shard-plans.mjs` after installing the demo dependencies to see how independent plans catch a successful shard 1 report mislabeled as shard 2. The demo also rejects missing or duplicate shard labels.
+
+## Optional PostgreSQL test history
+
+The [history companion](examples/history/README.md) records each audit in a PostgreSQL database you control and identifies recurring missing, skipped, flaky, or failed tests over the last 100 runs of a CI stream. [Neon](https://neon.com/) is a managed PostgreSQL option; you can also use your own PostgreSQL server. This is opt-in: the normal CLI continues to work offline, with no database or extra dependencies.
 
 ## Development
 

@@ -1,0 +1,9 @@
+{
+  "name": "runroster-postgres-history",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "dependencies": { "pg": "8.23.1" },
+  "scripts": { "smoke": "node smoke.mjs" }
+}

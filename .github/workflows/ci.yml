@@ -99,3 +99,32 @@ jobs:
         working-directory: examples/ci
       - run: bash smoke-consumer.sh "$RUNNER_TEMP/runroster-gate.sh"
         working-directory: examples/ci
+  history:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: runroster
+          POSTGRES_PASSWORD: ci_test_only
+          POSTGRES_DB: runroster_history
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U runroster -d runroster_history"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - run: npm ci --prefix examples/history --ignore-scripts --no-audit --no-fund
+      - run: npm run smoke --prefix examples/history
+        env:
+          RUNROSTER_DATABASE_URL: postgresql://runroster:ci_test_only@localhost:5432/runroster_history?sslmode=disable
