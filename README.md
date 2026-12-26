@@ -4,7 +4,7 @@
 
 A green Playwright exit code can mean that a narrow filter or only one browser project passed. RunRoster compares the planned roster with the actual Playwright JSON report and fails if a required test was missing, skipped, interrupted, flaky, or failed unexpectedly. Unexpectedly included tests also fail this strict gate.
 
-The core CLI has no dependencies, API key, uploads, or telemetry. Node.js 22+. An optional PostgreSQL history example is available below.
+The core CLI has no dependencies, API key, uploads, or telemetry. Node.js 22+. The separate QA Analytics dashboard uses PostgreSQL.
 
 ## Try it in two minutes
 
@@ -93,9 +93,9 @@ Audit each shard separately instead. For shard `1/2`, create its plan with `npx 
 
 Generate the plans independently from the intended shard list before workers run. If a worker both plans and runs the wrong shard, its own audit can pass. Run `node examples/ci/demo-shard-plans.mjs` after installing the demo dependencies to see how independent plans catch a successful shard 1 report mislabeled as shard 2. The demo also rejects missing or duplicate shard labels.
 
-## Optional PostgreSQL test history
+## QA Analytics dashboard (PostgreSQL)
 
-The [history companion](examples/history/README.md) records each audit in a PostgreSQL database you control and identifies recurring missing, skipped, flaky, or failed tests over the last 100 runs of a CI stream. [Neon](https://neon.com/) is a managed PostgreSQL option; you can also use your own PostgreSQL server. This is opt-in: the normal CLI continues to work offline, with no database or extra dependencies.
+The [QA Analytics dashboard](examples/history/README.md) records all planned test outcomes in a PostgreSQL database you control. Inspect per-test clean rates, failures, flaky or omitted tests, problematic files, daily and weekly trends, and the observed commits in the latest 100 runs of a CI stream. The dashboard requires PostgreSQL; we recommend [Neon](https://neon.com/) for hosted usage or a local PostgreSQL server for development. The normal CLI remains an offline CI gate, with no database or extra dependencies.
 
 ## Development
 

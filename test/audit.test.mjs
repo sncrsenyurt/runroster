@@ -86,3 +86,14 @@ test('CLI exit 0 complete, 1 incomplete, 2 invalid', () => {
   assert.equal(JSON.parse(missing.stdout).counts.missing, 1);
   assert.equal(cli(plan, 'examples/nonexistent.json').status, 2);
 });
+
+test('analytics includes clean planned tests and all issue outcomes without changing the core output', async () => {
+  const { auditWithTests } = await import('../src/audit.mjs');
+  const run = demo('partial');
+  const detailed = auditWithTests(demo('plan'), run);
+  const { tests, ...rest } = detailed;
+  assert.deepEqual(rest, check(run));
+  assert.deepEqual(tests.map(t => t.kind).sort(), ['missing', 'passed', 'skipped']);
+  assert.ok(tests.every(t => Array.isArray(t.titlePath)));
+  assert.equal('tests' in check(run), false);
+});

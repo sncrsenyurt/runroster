@@ -1,0 +1,69 @@
+// A bounded snapshot from the same 100 most recent stream records.
+// Older aggregate-only records remain visible in run history but are not
+// counted in per-test denominators.
+export async function analytics(client, stream) {
+  const { rows } = await client.query(`
+    WITH recent AS MATERIALIZED (
+      SELECT * FROM runroster_history_v1 WHERE stream = $1
+      ORDER BY recorded_at DESC, run_id LIMIT 100
+    ), observations AS (
+      SELECT recorded_at, run_id, commit_sha, item.*
+      FROM recent
+      CROSS JOIN LATERAL jsonb_to_recordset(test_outcomes)
+        AS item(kind text, project text, file text, "titlePath" jsonb)
+      WHERE kind <> 'unplanned'
+    ), per_test AS (
+      SELECT project, file, "titlePath", count(*)::int AS planned,
+        count(*) FILTER (WHERE kind = 'passed')::int AS clean,
+        count(*) FILTER (WHERE kind = 'failing')::int AS failing,
+        count(*) FILTER (WHERE kind = 'flaky')::int AS flaky,
+        count(*) FILTER (WHERE kind = 'missing')::int AS missing,
+        count(*) FILTER (WHERE kind = 'skipped')::int AS skipped,
+        count(*) FILTER (WHERE kind = 'incomplete')::int AS incomplete,
+        min(recorded_at) FILTER (WHERE kind <> 'passed') AS "firstIssueAt",
+        (array_agg(commit_sha ORDER BY recorded_at, run_id)
+          FILTER (WHERE kind <> 'passed'))[1] AS "firstIssueCommit",
+        max(recorded_at) FILTER (WHERE kind <> 'passed') AS "lastIssueAt",
+        (array_agg(commit_sha ORDER BY recorded_at DESC, run_id)
+          FILTER (WHERE kind <> 'passed'))[1] AS "lastIssueCommit"
+      FROM observations GROUP BY project, file, "titlePath"
+      ORDER BY count(*) FILTER (WHERE kind <> 'passed') DESC,
+        count(*) DESC, project, file, "titlePath" LIMIT 100
+    ), per_file AS (
+      SELECT file, count(*)::int AS planned,
+        count(*) FILTER (WHERE kind <> 'passed')::int AS issues,
+        count(*) FILTER (WHERE kind = 'failing')::int AS failing,
+        count(*) FILTER (WHERE kind = 'flaky')::int AS flaky
+      FROM observations GROUP BY file
+      ORDER BY issues DESC, planned DESC, file LIMIT 30
+    ), daily AS (
+      SELECT to_char(recorded_at AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS day,
+        count(*)::int AS runs, count(*) FILTER (WHERE audit_ok)::int AS clean,
+        sum(planned)::int AS planned, sum((counts->>'passed')::int)::int AS passed
+      FROM recent GROUP BY day ORDER BY day
+    ), weekly AS (
+      SELECT to_char(date_trunc('week', recorded_at AT TIME ZONE 'UTC'), 'YYYY-MM-DD') AS week,
+        count(*)::int AS runs, count(*) FILTER (WHERE audit_ok)::int AS clean,
+        sum(planned)::int AS planned, sum((counts->>'passed')::int)::int AS passed
+      FROM recent GROUP BY week ORDER BY week
+    ), run_list AS (
+      SELECT run_id AS "runId", recorded_at AS "recordedAt", commit_sha AS commit,
+        audit_ok AS ok, planned, reported, runner_errors AS "runnerErrors", counts
+      FROM recent ORDER BY recorded_at DESC, run_id LIMIT 20
+    )
+    SELECT
+      (SELECT count(*)::int FROM recent) AS runs,
+      (SELECT count(*) FILTER (WHERE audit_ok)::int FROM recent) AS "cleanRuns",
+      (SELECT count(*) FILTER (WHERE test_outcomes IS NULL)::int FROM recent) AS "legacyRuns",
+      (SELECT count(*)::int FROM observations) AS observations,
+      (SELECT count(*) FILTER (WHERE kind = 'passed')::int FROM observations) AS "cleanObservations",
+      (SELECT count(*) FILTER (WHERE kind = 'flaky')::int FROM observations) AS "flakyObservations",
+      (SELECT count(*) FILTER (WHERE kind = 'failing')::int FROM observations) AS "failingObservations",
+      COALESCE((SELECT jsonb_agg(to_jsonb(per_test) ORDER BY planned-clean DESC, planned DESC, project, file, "titlePath") FROM per_test), '[]'::jsonb) AS tests,
+      COALESCE((SELECT jsonb_agg(to_jsonb(per_file) ORDER BY issues DESC, planned DESC, file) FROM per_file), '[]'::jsonb) AS files,
+      COALESCE((SELECT jsonb_agg(to_jsonb(daily) ORDER BY day) FROM daily), '[]'::jsonb) AS days,
+      COALESCE((SELECT jsonb_agg(to_jsonb(weekly) ORDER BY week) FROM weekly), '[]'::jsonb) AS weeks,
+      COALESCE((SELECT jsonb_agg(to_jsonb(run_list) ORDER BY "recordedAt" DESC, "runId") FROM run_list), '[]'::jsonb) AS "recentRuns"
+  `, [stream]);
+  return { stream, ...rows[0] };
+}
