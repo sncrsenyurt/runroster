@@ -13,7 +13,9 @@ export async function analytics(client, stream) {
         AS item(kind text, project text, file text, "titlePath" jsonb)
       WHERE kind <> 'unplanned'
     ), per_test AS (
-      SELECT project, file, "titlePath", count(*)::int AS planned,
+      SELECT project, file, "titlePath",
+        encode(sha256(convert_to(jsonb_build_array(project, file, "titlePath")::text, 'UTF8')), 'hex') AS "testId",
+        count(*)::int AS planned,
         count(*) FILTER (WHERE kind = 'passed')::int AS clean,
         count(*) FILTER (WHERE kind = 'failing')::int AS failing,
         count(*) FILTER (WHERE kind = 'flaky')::int AS flaky,
@@ -89,4 +91,29 @@ export async function runDetails(client, stream, runId, page = 1) {
     FROM runroster_history_v1 WHERE stream = $1 AND run_id = $2
   `, [stream, runId, (page - 1) * 100]);
   return rows[0] ? { stream, ...rows[0], page } : null;
+}
+
+// A test's recorded observations in the same bounded window as the overview.
+// Hash the full structured identity, not the display name; project/file/title
+// boundaries matter and no raw test names need to go in the URL.
+export async function testDetails(client, stream, testId) {
+  const { rows } = await client.query(`
+    WITH recent AS MATERIALIZED (
+      SELECT * FROM runroster_history_v1 WHERE stream = $1
+      ORDER BY recorded_at DESC, run_id LIMIT 100
+    )
+    SELECT run_id AS "runId", recorded_at AS "recordedAt",
+      commit_sha AS commit, audit_ok AS ok, item.*
+    FROM recent
+    CROSS JOIN LATERAL jsonb_to_recordset(test_outcomes)
+      AS item(kind text, project text, file text, "titlePath" jsonb)
+    WHERE kind <> 'unplanned'
+      AND encode(sha256(convert_to(jsonb_build_array(project, file, "titlePath")::text, 'UTF8')), 'hex') = $2
+    ORDER BY recorded_at DESC, run_id
+  `, [stream, testId]);
+  if (!rows.length) return null;
+  const { project, file, titlePath } = rows[0];
+  const counts = Object.fromEntries(['passed','failing','flaky','missing','skipped','incomplete']
+    .map(kind => [kind, rows.filter(row => row.kind === kind).length]));
+  return { stream, project, file, titlePath, counts, observations: rows };
 }
