@@ -1,18 +1,19 @@
 #!/usr/bin/env node
 import { createServer } from 'node:http';
 import { connection, label } from './database.mjs';
-import { analytics, runDetails } from './analytics.mjs';
+import { analytics, runDetails, testDetails } from './analytics.mjs';
 
 const e = value => String(value ?? '—').replace(/[&<>"']/g, c =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const rate = (n, d) => d ? (100 * n / d).toFixed(1) + '%' : '—';
 const runUrl = (id, page = 1) => '/run?' + new URLSearchParams({ run: id, page: String(page) });
+const testUrl = id => '/test?' + new URLSearchParams({ test: id });
 const link = (href, text) => '<a href="' + e(href) + '">' + e(text) + '</a>';
 const table = (headers, rows, hrefForCell = () => null) => '<div class="scroll"><table><thead><tr>' +
   headers.map(h => '<th scope="col">' + e(h) + '</th>').join('') +
-  '</tr></thead><tbody>' + (rows.length ? rows.map(row =>
+  '</tr></thead><tbody>' + (rows.length ? rows.map((row, rowIndex) =>
     '<tr>' + row.map((cell, i) => {
-      const href = hrefForCell(row, i);
+      const href = hrefForCell(row, i, rowIndex);
       return '<td>' + (href ? link(href, cell) : e(cell)) + '</td>';
     }).join('') + '</tr>').join('') :
     '<tr><td colspan="' + headers.length + '">No data yet</td></tr>') + '</tbody></table></div>';
@@ -39,7 +40,7 @@ function render(d) {
   <h2>Weekly trend (UTC, week starting Monday)</h2>
   ${table(['Week','Runs','Clean runs','Clean planned tests'],d.weeks.map(w=>[w.week,w.runs,rate(w.clean,w.runs),rate(w.passed,w.planned)]))}
   <h2>Most problematic tests</h2><p>Top 100 by non-clean observations. First and last issue commits in this window are observed associations, not proof of causation.</p>
-  ${table(['Project / file / test','Planned','Clean','Failed','Flaky','Missing','Skipped','Incomplete','First issue commit','Last issue commit'],d.tests.map(t=>[ [t.project||'default',t.file,t.titlePath.join(' › ')].join(' / '),t.planned,rate(t.clean,t.planned),t.failing,t.flaky,t.missing,t.skipped,t.incomplete,t.firstIssueCommit,t.lastIssueCommit]))}
+  ${table(['Project / file / test','Planned','Clean','Failed','Flaky','Missing','Skipped','Incomplete','First issue commit','Last issue commit'],d.tests.map(t=>[ [t.project||'default',t.file,t.titlePath.join(' › ')].join(' / '),t.planned,rate(t.clean,t.planned),t.failing,t.flaky,t.missing,t.skipped,t.incomplete,t.firstIssueCommit,t.lastIssueCommit]), (_,i,rowIndex)=>i===0 ? testUrl(d.tests[rowIndex].testId) : null)}
   <h2>Files with issues</h2>${table(['File','Planned','Issues','Failed','Flaky'],d.files.map(f=>[f.file,f.planned,f.issues,f.failing,f.flaky]))}
   <h2>Recent runs</h2>${table(['Recorded (UTC)','Run','Commit','Audit','Clean / planned','Runner errors'],d.recentRuns.map(r=>[r.recordedAt,r.runId,r.commit,r.ok?'PASS':'FAIL',r.counts.passed+' / '+r.planned,r.runnerErrors]), (row,i)=>i===1 ? runUrl(row[1]) : null)}
   `);
@@ -57,9 +58,29 @@ function renderRun(d) {
   <p>${d.page>1?link(runUrl(d.runId,d.page-1),'Previous')+' · ':''}${d.page<pages?link(runUrl(d.runId,d.page+1),'Next'):''}</p>`);
 }
 
+function renderTest(d) {
+  const total = d.observations.length;
+  const cards = [['Planned observations',total],['Clean',rate(d.counts.passed,total)],
+    ['Failed',d.counts.failing],['Flaky',d.counts.flaky],['Missing',d.counts.missing],
+    ['Skipped',d.counts.skipped],['Incomplete',d.counts.incomplete]];
+  return layout('RunRoster — Test history', `<header><h1>Test history</h1><a href="/">Back to dashboard</a></header>
+  <p>Stream: <strong>${e(d.stream)}</strong> · Project: ${e(d.project||'default')} · File: ${e(d.file)}</p>
+  <h2>${e(d.titlePath.join(' › '))}</h2>
+  <div class="cards">${cards.map(([name,value])=>'<div class="card">'+e(name)+'<b>'+e(value)+'</b></div>').join('')}</div>
+  <p>Latest 100 recorded audits, newest first. Only this test's planned observations count. Runs where the test was not planned and older aggregate-only records are excluded. A commit is an observed association, not proof of cause.</p>
+  <h2>Observations</h2>
+  ${table(['Recorded (UTC)','Run','Commit','Outcome','Run audit'],d.observations.map(r=>[r.recordedAt.toISOString(),r.runId,r.commit,r.kind,r.ok?'PASS':'FAIL']), (row,i)=>i===1 ? runUrl(row[1]) : null)}`);
+}
+
 function route(raw) {
   if (raw === '/') return { overview: true };
-  if (!raw?.startsWith('/run?') || raw.length > 4096) return null;
+  if (typeof raw !== 'string' || raw.length > 4096) return null;
+  if (raw.startsWith('/test?')) {
+    const params = new URL(raw, 'http://127.0.0.1').searchParams;
+    const id = params.get('test');
+    return /^[a-f0-9]{64}$/.test(id ?? '') && [...params].length === 1 ? { testId: id } : null;
+  }
+  if (!raw.startsWith('/run?')) return null;
   const url = new URL(raw, 'http://127.0.0.1');
   const id = url.searchParams.get('run');
   const page = url.searchParams.get('page') ?? '1';
@@ -97,11 +118,13 @@ if (!label(stream) || !/^\d{1,5}$/.test(portText) || Number(portText) > 65535 ||
       try {
         client = connection();
         await client.connect();
-        const data = target.overview ? await analytics(client, stream) : await runDetails(client, stream, target.id, target.page);
-        if (!data || (!target.overview && target.page > Math.max(1, Math.ceil(data.total / 100)))) {
-          status = 404; body = 'Run or page not found'; contentType = 'text/plain; charset=utf-8';
+        const data = target.overview ? await analytics(client, stream) :
+          target.testId ? await testDetails(client, stream, target.testId) :
+          await runDetails(client, stream, target.id, target.page);
+        if (!data || (target.id && target.page > Math.max(1, Math.ceil(data.total / 100)))) {
+          status = 404; body = 'Record or page not found'; contentType = 'text/plain; charset=utf-8';
         } else {
-          body = target.overview ? render(data) : renderRun(data);
+          body = target.overview ? render(data) : target.testId ? renderTest(data) : renderRun(data);
         }
       } catch {
         status = 503; body = 'Cannot read history. Check your database connection and schema.'; contentType = 'text/plain; charset=utf-8';
