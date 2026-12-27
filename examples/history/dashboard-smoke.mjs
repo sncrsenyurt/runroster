@@ -128,6 +128,21 @@ try {
     VALUES ($1,$2,true,1,1,0,'{"passed":1}','[]')`,[stream+'-other',marker]);
   assert.equal((await fetch(url+'run?run='+marker)).status,404);
 
+  // Check these two identities before the 205-test fixture fills the
+  // overview's top-100 limit; tie ordering can vary with DB collation.
+  const special = {kind:'missing',project:'<script>',file:'same/name.spec.js',titlePath:['x / y <script>']};
+  await db.query(`INSERT INTO runroster_history_v1
+    (stream,run_id,audit_ok,planned,reported,runner_errors,counts,issues,test_outcomes)
+    VALUES ($1,'special',false,2,0,0,'{"passed":0}','[]',$2)`,
+    [stream,JSON.stringify([special,{...special,project:'another'}])]);
+  const specialTests = (await analytics(db,stream)).tests.filter(t=>t.file===special.file);
+  assert.equal(specialTests.length,2);
+  assert.notEqual(specialTests[0].testId,specialTests[1].testId);
+  const specialId=specialTests.find(t=>t.project===special.project).testId;
+  const specialPage=await (await fetch(url+'test?test='+specialId)).text();
+  assert.match(specialPage,/x \/ y &lt;script&gt;/);
+  assert.doesNotMatch(specialPage,/<script>/);
+
   const large = Array.from({length:205},(_,i)=>({
     kind:i%2?'missing':'passed',project:'chromium',file:'bulk.spec.ts',
     titlePath:['case '+i+' <script>']
@@ -163,19 +178,7 @@ try {
   assert.equal(windowDetails.observations.length,100);
   assert.equal(windowDetails.observations[0].runId,'run-101');
   assert.equal(windowDetails.observations.at(-1).runId,'run-2');
-  const special = {kind:'missing',project:'<script>',file:'same/name.spec.js',titlePath:['x / y <script>']};
-  await db.query(`INSERT INTO runroster_history_v1
-    (stream,run_id,audit_ok,planned,reported,runner_errors,counts,issues,test_outcomes)
-    VALUES ($1,'special',false,2,0,0,'{"passed":0}','[]',$2)`,
-    [stream,JSON.stringify([special,{...special,project:'another'}])]);
-  const specialTests = (await analytics(db,stream)).tests.filter(t=>t.file===special.file);
-  assert.equal(specialTests.length,2);
-  assert.notEqual(specialTests[0].testId,specialTests[1].testId);
-  const specialId=specialTests.find(t=>t.project===special.project).testId;
-  const specialPage=await (await fetch(url+'test?test='+specialId)).text();
-  assert.match(specialPage,/x \/ y &lt;script&gt;/);
-  assert.doesNotMatch(specialPage,/<script>/);
-    console.log('Analytics smoke passed: test denominators, missing/flaky/failing, legacy exclusion, commits, daily/weekly, HTML, run detail pagination, per-test history window and stream isolation.');
+  console.log('Analytics smoke passed: test denominators, missing/flaky/failing, legacy exclusion, commits, daily/weekly, HTML, run detail pagination, per-test history window and stream isolation.');
 } finally {
   if(server && server.exitCode===null){server.kill();await once(server,'exit');}
   if(db) await db.end();
