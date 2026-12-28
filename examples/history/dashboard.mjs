@@ -5,6 +5,9 @@ import { analytics, runDetails, testDetails } from './analytics.mjs';
 
 const e = value => String(value ?? '—').replace(/[&<>"']/g, c =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+// pg returns Date objects for direct rows and offset strings for JSON rows.
+// Format both as the same UTC instant, independent of either session time zone.
+const utc = value => new Date(value).toISOString();
 const rate = (n, d) => d ? (100 * n / d).toFixed(1) + '%' : '—';
 const runUrl = (id, page = 1) => '/run?' + new URLSearchParams({ run: id, page: String(page) });
 const testUrl = id => '/test?' + new URLSearchParams({ test: id });
@@ -42,7 +45,7 @@ function render(d) {
   <h2>Most problematic tests</h2><p>Top 100 by non-clean observations. First and last issue commits in this window are observed associations, not proof of causation.</p>
   ${table(['Project / file / test','Planned','Clean','Failed','Flaky','Missing','Skipped','Incomplete','First issue commit','Last issue commit'],d.tests.map(t=>[ [t.project||'default',t.file,t.titlePath.join(' › ')].join(' / '),t.planned,rate(t.clean,t.planned),t.failing,t.flaky,t.missing,t.skipped,t.incomplete,t.firstIssueCommit,t.lastIssueCommit]), (_,i,rowIndex)=>i===0 ? testUrl(d.tests[rowIndex].testId) : null)}
   <h2>Files with issues</h2>${table(['File','Planned','Issues','Failed','Flaky'],d.files.map(f=>[f.file,f.planned,f.issues,f.failing,f.flaky]))}
-  <h2>Recent runs</h2>${table(['Recorded (UTC)','Run','Commit','Audit','Clean / planned','Runner errors'],d.recentRuns.map(r=>[r.recordedAt,r.runId,r.commit,r.ok?'PASS':'FAIL',r.counts.passed+' / '+r.planned,r.runnerErrors]), (row,i)=>i===1 ? runUrl(row[1]) : null)}
+  <h2>Recent runs</h2>${table(['Recorded (UTC)','Run','Commit','Audit','Clean / planned','Runner errors'],d.recentRuns.map(r=>[utc(r.recordedAt),r.runId,r.commit,r.ok?'PASS':'FAIL',r.counts.passed+' / '+r.planned,r.runnerErrors]), (row,i)=>i===1 ? runUrl(row[1]) : null)}
   `);
 }
 
@@ -50,7 +53,7 @@ function renderRun(d) {
   const pages = Math.max(1, Math.ceil(d.total / 100));
   return layout('RunRoster — Run details', `<header><h1>Run details</h1><a href="/">Back to dashboard</a></header>
   <p>Stream: <strong>${e(d.stream)}</strong> · Run: <strong>${e(d.runId)}</strong></p>
-  <p>Commit: ${e(d.commit)} · Recorded: ${e(d.recordedAt)}</p>
+  <p>Commit: ${e(d.commit)} · Recorded (UTC): ${e(utc(d.recordedAt))}</p>
   <div class="cards">${[['Audit',d.ok?'PASS':'FAIL'],['Planned',d.planned],['Reported',d.reported],['Clean',rate(d.counts.passed,d.planned)],['Runner errors',d.runnerErrors]].map(([name,value])=>'<div class="card">'+e(name)+'<b>'+e(value)+'</b></div>').join('')}</div>
   ${d.legacy ? '<p class="notice">Legacy record: only issue identities were stored. Successful tests are not available.</p>' : ''}
   <h2>Test outcomes</h2><p>Issues first · ${e(d.total)} recorded identities · Page ${e(d.page)} of ${e(pages)}</p>
@@ -69,7 +72,7 @@ function renderTest(d) {
   <div class="cards">${cards.map(([name,value])=>'<div class="card">'+e(name)+'<b>'+e(value)+'</b></div>').join('')}</div>
   <p>Latest 100 recorded audits, newest first. Only this test's planned observations count. Runs where the test was not planned and older aggregate-only records are excluded. A commit is an observed association, not proof of cause.</p>
   <h2>Observations</h2>
-  ${table(['Recorded (UTC)','Run','Commit','Outcome','Run audit'],d.observations.map(r=>[r.recordedAt.toISOString(),r.runId,r.commit,r.kind,r.ok?'PASS':'FAIL']), (row,i)=>i===1 ? runUrl(row[1]) : null)}`);
+  ${table(['Recorded (UTC)','Run','Commit','Outcome','Run audit'],d.observations.map(r=>[utc(r.recordedAt),r.runId,r.commit,r.kind,r.ok?'PASS':'FAIL']), (row,i)=>i===1 ? runUrl(row[1]) : null)}`);
 }
 
 function route(raw) {

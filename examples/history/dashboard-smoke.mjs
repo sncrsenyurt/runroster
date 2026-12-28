@@ -40,6 +40,11 @@ try {
   await db.query(`INSERT INTO runroster_history_v1
     (stream,run_id,audit_ok,planned,reported,runner_errors,counts,issues)
     VALUES ($1,'legacy',true,3,3,0,'{"passed":3}','[]')`,[stream]);
+  // A fixed UTC instant near midnight distinguishes UTC from the database
+  // and dashboard process time zones. All three views must agree.
+  const fixedUtc = '2026-01-04T23:59:30.123Z';
+  await db.query('UPDATE runroster_history_v1 SET recorded_at = $1 WHERE stream = $2 AND run_id = $3',
+    [fixedUtc,stream,'clean']);
   const stats = await analytics(db,stream);
   assert.equal(stats.runs,5);
   assert.equal(stats.legacyRuns,1);
@@ -52,7 +57,7 @@ try {
   assert.equal(stats.days.reduce((n,d)=>n+d.runs,0),5);
   assert.equal(stats.weeks.reduce((n,d)=>n+d.runs,0),5);
   assert.equal((await analytics(db,stream+'-other')).runs,0);
-  server = spawn(process.execPath,['examples/history/dashboard.mjs',stream,'0'],{cwd:base,env:process.env,stdio:['ignore','pipe','pipe']});
+  server = spawn(process.execPath,['examples/history/dashboard.mjs',stream,'0'],{cwd:base,env:{...process.env,TZ:'America/Los_Angeles',PGOPTIONS:'-c timezone=Asia/Tokyo'},stdio:['ignore','pipe','pipe']});
   const url = await new Promise((resolve,reject)=>{
     const timer=setTimeout(()=>reject(new Error('Dashboard startup timeout')),20000);
     let data='';
@@ -73,6 +78,11 @@ try {
   assert.match(html,/&lt;script&gt;/);
   assert.doesNotMatch(html,/<script>/);
   assert.match(html,/Weekly trend/);
+  assert.match(html,/<span>2026-01-04<\/span>/);
+  assert.match(html,/<td>2025-12-29<\/td>/);
+  assert.ok(html.includes('<td>'+fixedUtc+'</td><td><a href="/run?run=clean&amp;page=1">clean</a>'));
+  const cleanPage = await (await fetch(url+'run?run=clean')).text();
+  assert.ok(cleanPage.includes('Recorded (UTC): '+fixedUtc));
   const missingTest = stats.tests.find(t=>t.missing===2);
   assert.match(missingTest.testId,/^[a-f0-9]{64}$/);
   assert.equal(new Set(stats.tests.map(t=>t.testId)).size,3);
@@ -83,6 +93,7 @@ try {
   const testPage = await testResponse.text();
   assert.match(testPage,/Test history/);
   assert.match(testPage,/session requires sign-in/);
+  assert.ok(testPage.includes('<td>'+fixedUtc+'</td><td><a href="/run?run=clean&amp;page=1">clean</a>'));
   assert.match(testPage,/50\.0%/);
   assert.equal((testPage.match(/<td>missing<\/td>/g)||[]).length,2);
   assert.equal((testPage.match(/<td>passed<\/td>/g)||[]).length,2);
@@ -178,7 +189,7 @@ try {
   assert.equal(windowDetails.observations.length,100);
   assert.equal(windowDetails.observations[0].runId,'run-101');
   assert.equal(windowDetails.observations.at(-1).runId,'run-2');
-  console.log('Analytics smoke passed: test denominators, missing/flaky/failing, legacy exclusion, commits, daily/weekly, HTML, run detail pagination, per-test history window and stream isolation.');
+  console.log('Analytics smoke passed: test denominators, missing/flaky/failing, legacy exclusion, commits, daily/weekly, HTML, UTC timestamps, run detail pagination, per-test history window and stream isolation.');
 } finally {
   if(server && server.exitCode===null){server.kill();await once(server,'exit');}
   if(db) await db.end();
