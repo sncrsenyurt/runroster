@@ -40,7 +40,7 @@ PostgreSQL database you control. It does not change the core offline CLI.
    ```
 
    Open http://127.0.0.1:8787/ to inspect test-level pass/issue counts,
-   file-level issues, daily and weekly trends, and recent runs. Click a test
+   file-level issues, daily and weekly trends, and recent runs. Recording times and trend dates use UTC in every view. Click a test
    in the problematic tests table to inspect its individual outcomes and tested
    commits across the same latest 100 audits. Only planned observations count;
    unplanned and legacy aggregate-only records are excluded. Click a run
