@@ -1,0 +1,62 @@
+# Copy into .github/workflows/ in your npm-based Playwright project.
+# Use only on a trusted, protected branch; never expose the DB secret to PRs.
+name: Playwright QA Analytics
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  history:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Check out RunRoster
+        uses: actions/checkout@v6
+        with:
+          repository: sncrsenyurt/runroster
+          ref: '3f14b0b304a5b8e35943f2558290e99e7750637a'
+          path: tools/runroster
+          sparse-checkout: |
+            src
+            examples/history
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - run: npm ci
+      - run: npm ci --prefix tools/runroster/examples/history --ignore-scripts
+      - run: npx playwright install --with-deps
+      - name: Generate plan and run tests
+        id: playwright
+        shell: bash
+        run: |
+          set -euo pipefail
+          roster_dir="$RUNNER_TEMP/runroster-reports"
+          mkdir "$roster_dir"
+          PLAYWRIGHT_JSON_OUTPUT_FILE="$roster_dir/plan.json" npx playwright test --list --reporter=json
+          run_status=0
+          PLAYWRIGHT_JSON_OUTPUT_FILE="$roster_dir/run.json" npx playwright test --reporter=json || run_status=$?
+          echo "status=$run_status" >> "$GITHUB_OUTPUT"
+      - name: Record history and enforce both results
+        shell: bash
+        env:
+          RUNROSTER_DATABASE_URL: ${{ secrets.RUNROSTER_DATABASE_URL }}
+          RUNROSTER_COMMIT_SHA: ${{ github.sha }}
+          PLAYWRIGHT_STATUS: ${{ steps.playwright.outputs.status }}
+        run: |
+          set -euo pipefail
+          roster_dir="$RUNNER_TEMP/runroster-reports"
+          trap 'rm -rf "$roster_dir"' EXIT
+          history_status=0
+          node tools/runroster/examples/history/history.mjs record \
+            "${GITHUB_REPOSITORY}:full-suite" "${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" \
+            "$roster_dir/plan.json" "$roster_dir/run.json" || history_status=$?
+          if [ "$history_status" -ne 0 ]; then
+            exit "$history_status"
+          fi
+          exit "$PLAYWRIGHT_STATUS"

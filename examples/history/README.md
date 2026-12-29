@@ -53,6 +53,30 @@ PostgreSQL database you control. It does not change the core offline CLI.
 
 ## Add it to CI
 
+### GitHub Actions
+
+Copy [the QA Analytics workflow](playwright-history.yml) into
+`.github/workflows/` of your npm-based Playwright project. It fetches a
+pinned RunRoster checkout including the history companion and installs its
+database dependency. Initialize the schema once as described above, then
+add `RUNROSTER_DATABASE_URL` as a GitHub Actions secret using the restricted
+recording role. Change the branch and Playwright commands to match your
+project; enable the workflow only on a trusted, protected branch.
+
+The workflow runs on pushes to `main`, not pull requests. It keeps the
+database URL out of the Playwright execution step, records valid audits
+(including incomplete or failing test runs), and fails if either Playwright
+or the audit fails. Invalid reports or a database outage fail the job
+without replacing the original test result with a clean audit. It does not
+upload the raw reports. Each run attempt gets its own history ID and the
+tested app commit. Start the dashboard with your repo's stream, for example
+`node examples/history/dashboard.mjs owner/my-app:full-suite`.
+
+Keep the separate [offline PR gate](../ci/playwright-roster.yml) for
+untrusted pull requests. Do not add database credentials to that workflow.
+
+### Other CI providers
+
 Generate independent plan and execution JSON as described in the main README.
 Give each logical workflow/configuration its own stream (for instance
 `my-app:full-suite`), and use a distinct ID for each CI run and attempt.
