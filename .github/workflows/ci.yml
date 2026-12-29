@@ -128,3 +128,24 @@ jobs:
       - run: npm run smoke --prefix examples/history
         env:
           RUNROSTER_DATABASE_URL: postgresql://runroster:ci_test_only@localhost:5432/runroster_history?sslmode=disable
+      - name: Read the history example workflow
+        id: history-example
+        run: python3 examples/history/prepare-consumer.py
+      - uses: actions/checkout@v6
+        with:
+          repository: sncrsenyurt/runroster
+          ref: ${{ steps.history-example.outputs.ref }}
+          path: examples/ci/tools/runroster
+          sparse-checkout: |
+            src
+            examples/history
+          persist-credentials: false
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+        working-directory: examples/ci
+      - run: npm ci --prefix tools/runroster/examples/history --ignore-scripts --no-audit --no-fund
+        working-directory: examples/ci
+      - name: Verify the published history workflow
+        run: bash ../history/smoke-workflow.sh "$RUNNER_TEMP/runroster-history-generate.sh" "$RUNNER_TEMP/runroster-history-record.sh"
+        working-directory: examples/ci
+        env:
+          RUNROSTER_DATABASE_URL: postgresql://runroster:ci_test_only@localhost:5432/runroster_history?sslmode=disable

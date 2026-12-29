@@ -95,7 +95,7 @@ Generate the plans independently from the intended shard list before workers run
 
 ## QA Analytics dashboard (PostgreSQL)
 
-The [QA Analytics dashboard](examples/history/README.md) records all planned test outcomes in a PostgreSQL database you control. Inspect per-test clean rates, failures, flaky or omitted tests, problematic files, daily and weekly trends, and the observed commits in the latest 100 runs of a CI stream. The dashboard requires PostgreSQL; we recommend [Neon](https://neon.com/) for hosted usage or a local PostgreSQL server for development. The normal CLI remains an offline CI gate, with no database or extra dependencies.
+The [QA Analytics dashboard](examples/history/README.md) records all planned test outcomes in a PostgreSQL database you control. Inspect per-test clean rates, failures, flaky or omitted tests, problematic files, daily and weekly trends, and the observed commits in the latest 100 runs of a CI stream. The dashboard requires PostgreSQL; we recommend [Neon](https://neon.com/) for hosted usage or a local PostgreSQL server for development. The normal CLI remains an offline CI gate, with no database or extra dependencies. For trusted branches, copy the [GitHub Actions history workflow](examples/history/playwright-history.yml) to record each audit automatically.
 
 ## Development
 
