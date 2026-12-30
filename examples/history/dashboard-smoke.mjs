@@ -183,12 +183,47 @@ try {
     SELECT $1,'run-'||g, TIMESTAMPTZ '2026-01-01' + g * INTERVAL '1 minute',
       true,1,1,0,'{"passed":1}','[]',$2
     FROM generate_series(1,101) AS g`, [windowStream,JSON.stringify([{kind:'passed',...identity}])]);
-  const windowStats = await analytics(db,windowStream);
+  assert.equal((await analytics(db,windowStream)).tests.length,0);
+  assert.equal((await analytics(db,windowStream)).files.length,0);
+  const windowStats = await analytics(db,windowStream,true);
   assert.equal(windowStats.tests[0].testId,missingTest.testId);
   const windowDetails = await testDetails(db,windowStream,missingTest.testId);
   assert.equal(windowDetails.observations.length,100);
   assert.equal(windowDetails.observations[0].runId,'run-101');
   assert.equal(windowDetails.observations.at(-1).runId,'run-2');
+  // Issue ranking must omit clean-only tests and files without hiding them
+  // from an explicit all-observations view. Use a clean-only fixture stream.
+  const cleanIdentity = {kind:'passed',project:'chromium',file:'clean-only.spec.ts',titlePath:['always green']};
+  await db.query(`INSERT INTO runroster_history_v1
+    (stream,run_id,audit_ok,planned,reported,runner_errors,counts,issues,test_outcomes)
+    VALUES ($1,'green-only',true,1,1,0,'{"passed":1}','[]',$2)`,
+    [stream,JSON.stringify([cleanIdentity])]);
+  const defaultStats = await analytics(db,stream);
+  assert.ok(defaultStats.tests.every(t=>t.clean<t.planned));
+  assert.ok(defaultStats.files.every(f=>f.issues>0));
+  const overview = await (await fetch(url)).text();
+  assert.doesNotMatch(overview,/clean-only\.spec\.ts/);
+  assert.match(overview,/href="\/\?view=all"/);
+  const all = await (await fetch(url+'?view=all')).text();
+  assert.match(all,/All observed tests/);
+  // The all view is ranked and bounded; a clean test may be pushed out
+  // of its first 100 rows, so verify the files table and clean-only case.
+  assert.match(all,/clean-only\.spec\.ts/);
+  assert.equal((await fetch(url+'?view=all&stream=other')).status,404);
+  assert.equal((await fetch(url+'?view=all&view=all')).status,404);
+  // Only delete synthetic records in this test's unique stream.
+  await db.query("DELETE FROM runroster_history_v1 WHERE stream=$1 AND run_id NOT IN ('green-only','legacy')",[stream]);
+  const green = await (await fetch(url)).text();
+  assert.match(green,/No test issues in this window/);
+  assert.match(green,/No file issues in this window/);
+  const greenAll = await (await fetch(url+'?view=all')).text();
+  assert.match(greenAll,/always green/);
+  const greenId = (await analytics(db,stream,true)).tests[0].testId;
+  assert.match(greenAll,new RegExp('href="/test\\?test='+greenId+'"'));
+  assert.equal((await fetch(url+'test?test='+greenId)).status,200);
+  await db.query("DELETE FROM runroster_history_v1 WHERE stream=$1 AND run_id='green-only'",[stream]);
+  const legacyOnly = await (await fetch(url)).text();
+  assert.match(legacyOnly,/No test-level observations yet/);
   console.log('Analytics smoke passed: test denominators, missing/flaky/failing, legacy exclusion, commits, daily/weekly, HTML, UTC timestamps, run detail pagination, per-test history window and stream isolation.');
 } finally {
   if(server && server.exitCode===null){server.kill();await once(server,'exit');}

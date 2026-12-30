@@ -1,7 +1,7 @@
 // A bounded snapshot from the same 100 most recent stream records.
 // Older aggregate-only records remain visible in run history but are not
 // counted in per-test denominators.
-export async function analytics(client, stream) {
+export async function analytics(client, stream, includeClean = false) {
   const { rows } = await client.query(`
     WITH recent AS MATERIALIZED (
       SELECT * FROM runroster_history_v1 WHERE stream = $1
@@ -29,6 +29,7 @@ export async function analytics(client, stream) {
         (array_agg(commit_sha ORDER BY recorded_at DESC, run_id)
           FILTER (WHERE kind <> 'passed'))[1] AS "lastIssueCommit"
       FROM observations GROUP BY project, file, "titlePath"
+      HAVING $2::boolean OR count(*) FILTER (WHERE kind <> 'passed') > 0
       ORDER BY count(*) FILTER (WHERE kind <> 'passed') DESC,
         count(*) DESC, project, file, "titlePath" LIMIT 100
     ), per_file AS (
@@ -37,6 +38,7 @@ export async function analytics(client, stream) {
         count(*) FILTER (WHERE kind = 'failing')::int AS failing,
         count(*) FILTER (WHERE kind = 'flaky')::int AS flaky
       FROM observations GROUP BY file
+      HAVING $2::boolean OR count(*) FILTER (WHERE kind <> 'passed') > 0
       ORDER BY issues DESC, planned DESC, file LIMIT 30
     ), daily AS (
       SELECT to_char(recorded_at AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS day,
@@ -66,7 +68,7 @@ export async function analytics(client, stream) {
       COALESCE((SELECT jsonb_agg(to_jsonb(daily) ORDER BY day) FROM daily), '[]'::jsonb) AS days,
       COALESCE((SELECT jsonb_agg(to_jsonb(weekly) ORDER BY week) FROM weekly), '[]'::jsonb) AS weeks,
       COALESCE((SELECT jsonb_agg(to_jsonb(run_list) ORDER BY "recordedAt" DESC, "runId") FROM run_list), '[]'::jsonb) AS "recentRuns"
-  `, [stream]);
+  `, [stream, includeClean]);
   return { stream, ...rows[0] };
 }
 
