@@ -12,14 +12,14 @@ const rate = (n, d) => d ? (100 * n / d).toFixed(1) + '%' : '—';
 const runUrl = (id, page = 1) => '/run?' + new URLSearchParams({ run: id, page: String(page) });
 const testUrl = id => '/test?' + new URLSearchParams({ test: id });
 const link = (href, text) => '<a href="' + e(href) + '">' + e(text) + '</a>';
-const table = (headers, rows, hrefForCell = () => null) => '<div class="scroll"><table><thead><tr>' +
+const table = (headers, rows, hrefForCell = () => null, empty = 'No data yet') => '<div class="scroll"><table><thead><tr>' +
   headers.map(h => '<th scope="col">' + e(h) + '</th>').join('') +
   '</tr></thead><tbody>' + (rows.length ? rows.map((row, rowIndex) =>
     '<tr>' + row.map((cell, i) => {
       const href = hrefForCell(row, i, rowIndex);
       return '<td>' + (href ? link(href, cell) : e(cell)) + '</td>';
     }).join('') + '</tr>').join('') :
-    '<tr><td colspan="' + headers.length + '">No data yet</td></tr>') + '</tbody></table></div>';
+    '<tr><td colspan="' + headers.length + '">' + e(empty) + '</td></tr>') + '</tbody></table></div>';
 
 function layout(title, body) {
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -28,13 +28,15 @@ function layout(title, body) {
   </style></head><body>${body}</body></html>`;
 }
 
-function render(d) {
+function render(d, includeClean) {
+  const testEmpty = !d.observations ? 'No test-level observations yet' : 'No test issues in this window';
+  const fileEmpty = !d.observations ? 'No test-level observations yet' : 'No file issues in this window';
   const cards = [
     ['Audited runs', d.runs], ['Clean runs', rate(d.cleanRuns, d.runs)],
     ['Clean planned observations', rate(d.cleanObservations, d.observations)],
     ['Unexpected failures', d.failingObservations], ['Flaky observations', d.flakyObservations]
   ];
-  return layout('RunRoster QA Analytics', `<header><h1>RunRoster QA Analytics</h1><a href="/">Refresh</a></header>
+  return layout('RunRoster QA Analytics', `<header><h1>RunRoster QA Analytics</h1><a href="${includeClean ? '/?view=all' : '/'}">Refresh</a></header>
   <p>Stream: <strong>${e(d.stream)}</strong> · latest 100 recorded audits</p>
   <div class="cards">${cards.map(([name,value])=>'<div class="card">'+e(name)+'<b>'+e(value)+'</b></div>').join('')}</div>
   ${d.legacyRuns ? '<p class="notice">'+e(d.legacyRuns)+' older runs have aggregate counts only; excluded from test-level rates.</p>' : ''}
@@ -42,9 +44,10 @@ function render(d) {
   <h2>Daily clean test trend (UTC)</h2><div class="trend">${d.days.map(day=>`<div class="day"><span>${e(day.day)}</span><progress class="bar" max="${e(day.planned || 1)}" value="${e(day.passed)}" aria-label="Daily clean planned tests"></progress><span>${e(rate(day.passed, day.planned))}</span></div>`).join('') || '<p>No runs recorded.</p>'}</div>
   <h2>Weekly trend (UTC, week starting Monday)</h2>
   ${table(['Week','Runs','Clean runs','Clean planned tests'],d.weeks.map(w=>[w.week,w.runs,rate(w.clean,w.runs),rate(w.passed,w.planned)]))}
-  <h2>Most problematic tests</h2><p>Top 100 by non-clean observations. First and last issue commits in this window are observed associations, not proof of causation.</p>
-  ${table(['Project / file / test','Planned','Clean','Failed','Flaky','Missing','Skipped','Incomplete','First issue commit','Last issue commit'],d.tests.map(t=>[ [t.project||'default',t.file,t.titlePath.join(' › ')].join(' / '),t.planned,rate(t.clean,t.planned),t.failing,t.flaky,t.missing,t.skipped,t.incomplete,t.firstIssueCommit,t.lastIssueCommit]), (_,i,rowIndex)=>i===0 ? testUrl(d.tests[rowIndex].testId) : null)}
-  <h2>Files with issues</h2>${table(['File','Planned','Issues','Failed','Flaky'],d.files.map(f=>[f.file,f.planned,f.issues,f.failing,f.flaky]))}
+  <h2>${includeClean ? 'All observed tests' : 'Most problematic tests'}</h2>
+  <p>${includeClean ? link('/','Show only issues') : link('/?view=all','Include clean tests and files')} · Up to 100 tests ranked by non-clean observations. First and last issue commits in this window are observed associations, not proof of causation.</p>
+  ${table(['Project / file / test','Planned','Clean','Failed','Flaky','Missing','Skipped','Incomplete','First issue commit','Last issue commit'],d.tests.map(t=>[ [t.project||'default',t.file,t.titlePath.join(' › ')].join(' / '),t.planned,rate(t.clean,t.planned),t.failing,t.flaky,t.missing,t.skipped,t.incomplete,t.firstIssueCommit,t.lastIssueCommit]), (_,i,rowIndex)=>i===0 ? testUrl(d.tests[rowIndex].testId) : null,testEmpty)}
+  <h2>${includeClean ? 'All observed files' : 'Files with issues'}</h2><p>Up to 30 files ranked by issues.</p>${table(['File','Planned','Issues','Failed','Flaky'],d.files.map(f=>[f.file,f.planned,f.issues,f.failing,f.flaky]),undefined,fileEmpty)}
   <h2>Recent runs</h2>${table(['Recorded (UTC)','Run','Commit','Audit','Clean / planned','Runner errors'],d.recentRuns.map(r=>[utc(r.recordedAt),r.runId,r.commit,r.ok?'PASS':'FAIL',r.counts.passed+' / '+r.planned,r.runnerErrors]), (row,i)=>i===1 ? runUrl(row[1]) : null)}
   `);
 }
@@ -76,7 +79,8 @@ function renderTest(d) {
 }
 
 function route(raw) {
-  if (raw === '/') return { overview: true };
+  if (raw === '/') return { overview: true, includeClean: false };
+  if (raw === '/?view=all') return { overview: true, includeClean: true };
   if (typeof raw !== 'string' || raw.length > 4096) return null;
   if (raw.startsWith('/test?')) {
     const params = new URL(raw, 'http://127.0.0.1').searchParams;
@@ -121,13 +125,13 @@ if (!label(stream) || !/^\d{1,5}$/.test(portText) || Number(portText) > 65535 ||
       try {
         client = connection();
         await client.connect();
-        const data = target.overview ? await analytics(client, stream) :
+        const data = target.overview ? await analytics(client, stream, target.includeClean) :
           target.testId ? await testDetails(client, stream, target.testId) :
           await runDetails(client, stream, target.id, target.page);
         if (!data || (target.id && target.page > Math.max(1, Math.ceil(data.total / 100)))) {
           status = 404; body = 'Record or page not found'; contentType = 'text/plain; charset=utf-8';
         } else {
-          body = target.overview ? render(data) : target.testId ? renderTest(data) : renderRun(data);
+          body = target.overview ? render(data, target.includeClean) : target.testId ? renderTest(data) : renderRun(data);
         }
       } catch {
         status = 503; body = 'Cannot read history. Check your database connection and schema.'; contentType = 'text/plain; charset=utf-8';
