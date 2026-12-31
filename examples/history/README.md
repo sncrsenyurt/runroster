@@ -28,16 +28,15 @@ PostgreSQL database you control. It does not change the core offline CLI.
    node examples/history/history.mjs init
    ```
 
-4. Record three synthetic CI audits and query the stream:
+4. Populate a fresh stream with three synthetic CI audits:
 
    ```sh
-   node examples/history/history.mjs record demo run-1 examples/plan.json examples/complete.json
-   # The next two deliberately exit 1. Run them individually.
-   node examples/history/history.mjs record demo run-2 examples/plan.json examples/partial.json
-   node examples/history/history.mjs record demo run-3 examples/plan.json examples/partial.json
-   node examples/history/history.mjs summary demo
-   node examples/history/dashboard.mjs demo
+   node examples/history/demo.mjs
    ```
+
+   This creates a uniquely named `demo-…` stream, prints a summary,
+   and prints the dashboard command to run from the checkout root.
+   Copy that command to start the dashboard.
 
    Open http://127.0.0.1:8787/ to inspect test-level pass/issue counts,
    file-level issues, daily and weekly trends, and recent runs. Recording times and trend dates use UTC in every view. Click a test
@@ -49,8 +48,9 @@ PostgreSQL database you control. It does not change the core offline CLI.
    first, 100 per page). Older aggregate-only records show recorded issues
    without inventing passing test identities.
    Stop the local server with Ctrl+C. The summary reports 3 runs, 1 clean run and two recurring test identities
-   (one missing, one skipped, each twice). Use a new stream name if you want
-   to repeat the demonstration without mixing it with other runs.
+   (one missing, one skipped, each twice). Each invocation creates a separate demo stream, leaving existing CI
+   streams untouched. Demo rows remain in the database until you delete them;
+   use a disposable database for evaluation.
 
 ## Add it to CI
 
