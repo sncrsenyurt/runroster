@@ -110,7 +110,7 @@ An invalid discovery/run pair is never stored. Recording the same stream
 and ID again replaces the audit data instead of counting it twice, retaining
 the first recording timestamp. Summary covers at most the latest 100 records,
 with up to 50 recurring issue identities (same kind, project, file, title path).
-Analytics reports rates per planned test observation rather than assuming each test was selected in every run. A clean-run audit and a clean-test observation are different metrics. Historic aggregate-only records lack test-level denominators; the dashboard excludes them from test rates. First/last issue commits are associations in this window, not root-cause attribution. Re-run `init` to migrate an existing schema without deleting historic records.
+Analytics reports rates per planned test observation rather than assuming each test was selected in every run. A clean-run audit and a clean-test observation are different metrics. Historic aggregate-only records lack test-level observations; the dashboard excludes them from test rates and daily/weekly test trends while retaining run counts and run rates. A period with no test-level observations displays an unavailable test rate, not zero or 100%. First/last issue commits are associations in this window, not root-cause attribution. Re-run `init` to migrate an existing schema without deleting historic records.
 
 ## Data and security
 

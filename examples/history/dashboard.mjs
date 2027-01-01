@@ -39,7 +39,7 @@ function render(d, includeClean) {
   return layout('RunRoster QA Analytics', `<header><h1>RunRoster QA Analytics</h1><a href="${includeClean ? '/?view=all' : '/'}">Refresh</a></header>
   <p>Stream: <strong>${e(d.stream)}</strong> · latest 100 recorded audits</p>
   <div class="cards">${cards.map(([name,value])=>'<div class="card">'+e(name)+'<b>'+e(value)+'</b></div>').join('')}</div>
-  ${d.legacyRuns ? '<p class="notice">'+e(d.legacyRuns)+' older runs have aggregate counts only; excluded from test-level rates.</p>' : ''}
+  ${d.legacyRuns ? '<p class="notice">'+e(d.legacyRuns)+' older runs have aggregate counts only; included in run counts and run rates, excluded from test-level rates and test trends.</p>' : ''}
   <p>Clean means the planned test ran with an expected outcome. Missing, skipped, incomplete, flaky and unexpected failures count against clean rate. Unplanned tests and runner errors still affect run-level status. Rates describe recorded observations, not all historical CI or a causal diagnosis.</p>
   <h2>Daily clean test trend (UTC)</h2><div class="trend">${d.days.map(day=>`<div class="day"><span>${e(day.day)}</span><progress class="bar" max="${e(day.planned || 1)}" value="${e(day.passed)}" aria-label="Daily clean planned tests"></progress><span>${e(rate(day.passed, day.planned))}</span></div>`).join('') || '<p>No runs recorded.</p>'}</div>
   <h2>Weekly trend (UTC, week starting Monday)</h2>
