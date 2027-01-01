@@ -45,6 +45,9 @@ try {
   const fixedUtc = '2026-01-04T23:59:30.123Z';
   await db.query('UPDATE runroster_history_v1 SET recorded_at = $1 WHERE stream = $2 AND run_id = $3',
     [fixedUtc,stream,'clean']);
+  const legacyUtc = '2025-12-25T00:01:00.000Z';
+  await db.query('UPDATE runroster_history_v1 SET recorded_at = $1 WHERE stream = $2 AND run_id = $3',
+    [legacyUtc,stream,'legacy']);
   const stats = await analytics(db,stream);
   assert.equal(stats.runs,5);
   assert.equal(stats.legacyRuns,1);
@@ -56,6 +59,16 @@ try {
   assert.ok(stats.tests.some(t=>t.missing===2 && t.firstIssueCommit==='bbbbbbb' && t.lastIssueCommit==='ccccccc'));
   assert.equal(stats.days.reduce((n,d)=>n+d.runs,0),5);
   assert.equal(stats.weeks.reduce((n,d)=>n+d.runs,0),5);
+  // Both trends must use the same observed-test denominator as the cards.
+  // A legacy-only day/week counts as a run, but has no test-level rate.
+  for (const buckets of [stats.days, stats.weeks]) {
+    assert.equal(buckets.reduce((n,d)=>n+d.planned,0),stats.observations);
+    assert.equal(buckets.reduce((n,d)=>n+d.passed,0),stats.cleanObservations);
+  }
+  assert.deepEqual(stats.days.find(d=>d.day==='2025-12-25'),
+    {day:'2025-12-25',runs:1,clean:1,planned:0,passed:0});
+  assert.deepEqual(stats.weeks.find(w=>w.week==='2025-12-22'),
+    {week:'2025-12-22',runs:1,clean:1,planned:0,passed:0});
   assert.equal((await analytics(db,stream+'-other')).runs,0);
   server = spawn(process.execPath,['examples/history/dashboard.mjs',stream,'0'],{cwd:base,env:{...process.env,TZ:'America/Los_Angeles',PGOPTIONS:'-c timezone=Asia/Tokyo'},stdio:['ignore','pipe','pipe']});
   const url = await new Promise((resolve,reject)=>{
@@ -80,6 +93,8 @@ try {
   assert.match(html,/Weekly trend/);
   assert.match(html,/<span>2026-01-04<\/span>/);
   assert.match(html,/<td>2025-12-29<\/td>/);
+  assert.match(html,/<span>2025-12-25<\/span>.*?<span>—<\/span>/);
+  assert.match(html,/<td>2025-12-22<\/td><td>1<\/td><td>100\.0%<\/td><td>—<\/td>/);
   assert.ok(html.includes('<td>'+fixedUtc+'</td><td><a href="/run?run=clean&amp;page=1">clean</a>'));
   const cleanPage = await (await fetch(url+'run?run=clean')).text();
   assert.ok(cleanPage.includes('Recorded (UTC): '+fixedUtc));

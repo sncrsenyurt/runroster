@@ -12,6 +12,10 @@ export async function analytics(client, stream, includeClean = false) {
       CROSS JOIN LATERAL jsonb_to_recordset(test_outcomes)
         AS item(kind text, project text, file text, "titlePath" jsonb)
       WHERE kind <> 'unplanned'
+    ), observed_runs AS (
+      SELECT run_id, count(*)::int AS planned,
+        count(*) FILTER (WHERE kind = 'passed')::int AS passed
+      FROM observations GROUP BY run_id
     ), per_test AS (
       SELECT project, file, "titlePath",
         encode(sha256(convert_to(jsonb_build_array(project, file, "titlePath")::text, 'UTF8')), 'hex') AS "testId",
@@ -41,15 +45,17 @@ export async function analytics(client, stream, includeClean = false) {
       HAVING $2::boolean OR count(*) FILTER (WHERE kind <> 'passed') > 0
       ORDER BY issues DESC, planned DESC, file LIMIT 30
     ), daily AS (
-      SELECT to_char(recorded_at AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS day,
-        count(*)::int AS runs, count(*) FILTER (WHERE audit_ok)::int AS clean,
-        sum(planned)::int AS planned, sum((counts->>'passed')::int)::int AS passed
-      FROM recent GROUP BY day ORDER BY day
+      SELECT to_char(r.recorded_at AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS day,
+        count(*)::int AS runs, count(*) FILTER (WHERE r.audit_ok)::int AS clean,
+        COALESCE(sum(o.planned),0)::int AS planned, COALESCE(sum(o.passed),0)::int AS passed
+      FROM recent r LEFT JOIN observed_runs o USING (run_id)
+      GROUP BY day ORDER BY day
     ), weekly AS (
-      SELECT to_char(date_trunc('week', recorded_at AT TIME ZONE 'UTC'), 'YYYY-MM-DD') AS week,
-        count(*)::int AS runs, count(*) FILTER (WHERE audit_ok)::int AS clean,
-        sum(planned)::int AS planned, sum((counts->>'passed')::int)::int AS passed
-      FROM recent GROUP BY week ORDER BY week
+      SELECT to_char(date_trunc('week', r.recorded_at AT TIME ZONE 'UTC'), 'YYYY-MM-DD') AS week,
+        count(*)::int AS runs, count(*) FILTER (WHERE r.audit_ok)::int AS clean,
+        COALESCE(sum(o.planned),0)::int AS planned, COALESCE(sum(o.passed),0)::int AS passed
+      FROM recent r LEFT JOIN observed_runs o USING (run_id)
+      GROUP BY week ORDER BY week
     ), run_list AS (
       SELECT run_id AS "runId", recorded_at AS "recordedAt", commit_sha AS commit,
         audit_ok AS ok, planned, reported, runner_errors AS "runnerErrors", counts
