@@ -40,7 +40,10 @@ export async function analytics(client, stream, includeClean = false) {
       SELECT file, count(*)::int AS planned,
         count(*) FILTER (WHERE kind <> 'passed')::int AS issues,
         count(*) FILTER (WHERE kind = 'failing')::int AS failing,
-        count(*) FILTER (WHERE kind = 'flaky')::int AS flaky
+        count(*) FILTER (WHERE kind = 'flaky')::int AS flaky,
+        count(*) FILTER (WHERE kind = 'missing')::int AS missing,
+        count(*) FILTER (WHERE kind = 'skipped')::int AS skipped,
+        count(*) FILTER (WHERE kind = 'incomplete')::int AS incomplete
       FROM observations GROUP BY file
       HAVING $2::boolean OR count(*) FILTER (WHERE kind <> 'passed') > 0
       ORDER BY issues DESC, planned DESC, file LIMIT 30
@@ -69,6 +72,9 @@ export async function analytics(client, stream, includeClean = false) {
       (SELECT count(*) FILTER (WHERE kind = 'passed')::int FROM observations) AS "cleanObservations",
       (SELECT count(*) FILTER (WHERE kind = 'flaky')::int FROM observations) AS "flakyObservations",
       (SELECT count(*) FILTER (WHERE kind = 'failing')::int FROM observations) AS "failingObservations",
+      (SELECT count(*) FILTER (WHERE kind = 'missing')::int FROM observations) AS "missingObservations",
+      (SELECT count(*) FILTER (WHERE kind = 'skipped')::int FROM observations) AS "skippedObservations",
+      (SELECT count(*) FILTER (WHERE kind = 'incomplete')::int FROM observations) AS "incompleteObservations",
       COALESCE((SELECT jsonb_agg(to_jsonb(per_test) ORDER BY planned-clean DESC, planned DESC, project, file, "titlePath") FROM per_test), '[]'::jsonb) AS tests,
       COALESCE((SELECT jsonb_agg(to_jsonb(per_file) ORDER BY issues DESC, planned DESC, file) FROM per_file), '[]'::jsonb) AS files,
       COALESCE((SELECT jsonb_agg(to_jsonb(daily) ORDER BY day) FROM daily), '[]'::jsonb) AS days,

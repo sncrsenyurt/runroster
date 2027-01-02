@@ -34,7 +34,9 @@ function render(d, includeClean) {
   const cards = [
     ['Audited runs', d.runs], ['Clean runs', rate(d.cleanRuns, d.runs)],
     ['Clean planned observations', rate(d.cleanObservations, d.observations)],
-    ['Unexpected failures', d.failingObservations], ['Flaky observations', d.flakyObservations]
+    ['Unexpected failures', d.failingObservations], ['Flaky observations', d.flakyObservations],
+    ['Missing observations', d.missingObservations], ['Skipped observations', d.skippedObservations],
+    ['Incomplete observations', d.incompleteObservations]
   ];
   return layout('RunRoster QA Analytics', `<header><h1>RunRoster QA Analytics</h1><a href="${includeClean ? '/?view=all' : '/'}">Refresh</a></header>
   <p>Stream: <strong>${e(d.stream)}</strong> · latest 100 recorded audits</p>
@@ -47,7 +49,7 @@ function render(d, includeClean) {
   <h2>${includeClean ? 'All observed tests' : 'Most problematic tests'}</h2>
   <p>${includeClean ? link('/','Show only issues') : link('/?view=all','Include clean tests and files')} · Up to 100 tests ranked by non-clean observations. First and last issue commits in this window are observed associations, not proof of causation.</p>
   ${table(['Project / file / test','Planned','Clean','Failed','Flaky','Missing','Skipped','Incomplete','First issue commit','Last issue commit'],d.tests.map(t=>[ [t.project||'default',t.file,t.titlePath.join(' › ')].join(' / '),t.planned,rate(t.clean,t.planned),t.failing,t.flaky,t.missing,t.skipped,t.incomplete,t.firstIssueCommit,t.lastIssueCommit]), (_,i,rowIndex)=>i===0 ? testUrl(d.tests[rowIndex].testId) : null,testEmpty)}
-  <h2>${includeClean ? 'All observed files' : 'Files with issues'}</h2><p>Up to 30 files ranked by issues.</p>${table(['File','Planned','Issues','Failed','Flaky'],d.files.map(f=>[f.file,f.planned,f.issues,f.failing,f.flaky]),undefined,fileEmpty)}
+  <h2>${includeClean ? 'All observed files' : 'Files with issues'}</h2><p>Up to 30 files ranked by non-clean planned observations, across projects.</p>${table(['File','Planned','Clean','Issues','Failed','Flaky','Missing','Skipped','Incomplete'],d.files.map(f=>[f.file,f.planned,rate(f.planned-f.issues,f.planned),f.issues,f.failing,f.flaky,f.missing,f.skipped,f.incomplete]),undefined,fileEmpty)}
   <h2>Recent runs</h2>${table(['Recorded (UTC)','Run','Commit','Audit','Clean / planned','Runner errors'],d.recentRuns.map(r=>[utc(r.recordedAt),r.runId,r.commit,r.ok?'PASS':'FAIL',r.counts.passed+' / '+r.planned,r.runnerErrors]), (row,i)=>i===1 ? runUrl(row[1]) : null)}
   `);
 }

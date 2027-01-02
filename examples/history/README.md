@@ -39,7 +39,7 @@ PostgreSQL database you control. It does not change the core offline CLI.
    Copy that command to start the dashboard.
 
    Open http://127.0.0.1:8787/ to inspect test-level pass/issue counts,
-   file-level issues, daily and weekly trends, and recent runs. Recording times and trend dates use UTC in every view. Click a test
+   file-level clean rates and breakdowns of failing, flaky, missing, skipped and incomplete observations (combined across projects), daily and weekly trends, and recent runs. Recording times and trend dates use UTC in every view. Click a test
    in the problematic tests table (or **Include clean tests and files** to show
    clean-only identities as well) to inspect its individual outcomes and tested
    commits across the same latest 100 audits. Only planned observations count;
