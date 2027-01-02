@@ -55,6 +55,11 @@ try {
   assert.equal(stats.cleanObservations,6);
   assert.equal(stats.flakyObservations,1);
   assert.equal(stats.failingObservations,1);
+  assert.equal(stats.missingObservations,2);
+  assert.equal(stats.skippedObservations,2);
+  assert.equal(stats.incompleteObservations,0);
+  assert.deepEqual(stats.files,[{file:'settings.spec.ts',planned:12,issues:6,
+    failing:1,flaky:1,missing:2,skipped:2,incomplete:0}]);
   assert.equal(stats.tests.length,3);
   assert.ok(stats.tests.some(t=>t.missing===2 && t.firstIssueCommit==='bbbbbbb' && t.lastIssueCommit==='ccccccc'));
   assert.equal(stats.days.reduce((n,d)=>n+d.runs,0),5);
@@ -87,6 +92,10 @@ try {
   const html=await response.text();
   assert.match(html,/RunRoster QA Analytics/);
   assert.match(html,/Most problematic tests/);
+  assert.match(html,/Missing observations<b>2<\/b>/);
+  assert.match(html,/Skipped observations<b>2<\/b>/);
+  assert.match(html,/Incomplete observations<b>0<\/b>/);
+  assert.match(html,/<td>settings\.spec\.ts<\/td><td>12<\/td><td>50\.0%<\/td><td>6<\/td><td>1<\/td><td>1<\/td><td>2<\/td><td>2<\/td><td>0<\/td>/);
   assert.match(html,/50\.0%/);
   assert.match(html,/&lt;script&gt;/);
   assert.doesNotMatch(html,/<script>/);
@@ -127,6 +136,10 @@ try {
       (stream,run_id,audit_ok,planned,reported,runner_errors,counts,issues,test_outcomes)
       VALUES ($1,$2,false,1,1,0,'{"passed":0}','[]',$3)`,[target,run,JSON.stringify([{kind,...identity}])]);
   }
+  const afterUnplanned = await analytics(db,stream);
+  assert.deepEqual(afterUnplanned.files,stats.files);
+  assert.equal(afterUnplanned.missingObservations,2);
+  assert.equal(afterUnplanned.failingObservations,1);
   const unchanged = await testDetails(db,stream,missingTest.testId);
   assert.equal(unchanged.observations.length,4);
   assert.equal(unchanged.counts.missing,2);
@@ -148,6 +161,20 @@ try {
   assert.equal((await fetch(url+'run?run=flaky&page=0')).status,404);
   assert.equal((await fetch(url+'run?run=flaky&run=legacy')).status,404);
   assert.equal((await fetch(url+'run?run=flaky&stream=other')).status,404);
+  // Real interrupted execution report: incomplete is tracked distinctly,
+  // including in a file's total issue count.
+  const interrupted = JSON.parse(readFileSync(join(base,'examples/complete.json'),'utf8'));
+  interrupted.suites[0].specs[0].tests[0].results[0].status = 'interrupted';
+  const interruptedFile = join(temp,'interrupted.json');
+  writeFileSync(interruptedFile,JSON.stringify(interrupted));
+  record('interrupted',interruptedFile,1,'eeeeeee');
+  const interruptedStats=await analytics(db,stream);
+  assert.equal(interruptedStats.incompleteObservations,1);
+  assert.deepEqual(interruptedStats.files,[{file:'settings.spec.ts',planned:15,issues:7,
+    failing:1,flaky:1,missing:2,skipped:2,incomplete:1}]);
+  const interruptedOverview=await (await fetch(url)).text();
+  assert.match(interruptedOverview,/Incomplete observations<b>1<\/b>/);
+  assert.match(interruptedOverview,/<td>settings\.spec\.ts<\/td><td>15<\/td><td>53\.3%<\/td><td>7<\/td><td>1<\/td><td>1<\/td><td>2<\/td><td>2<\/td><td>1<\/td>/);
   const marker = 'other-private-run';
   await db.query(`INSERT INTO runroster_history_v1
     (stream,run_id,audit_ok,planned,reported,runner_errors,counts,issues)
